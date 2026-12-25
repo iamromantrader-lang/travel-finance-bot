@@ -97,8 +97,8 @@ class HttpRateProvider:
         try:
             async with asyncio.timeout(self.timeout):
                 response = await self.client.send(self.request_for_base(base))
-        except (httpx.RequestError, TimeoutError) as exc:
-            raise CurrencyNetworkError("Запрос курсов не выполнен") from exc
+        except (httpx.RequestError, TimeoutError):
+            raise CurrencyNetworkError("Запрос курсов не выполнен") from None
         if response.status_code == 429:
             raw = response.headers.get("Retry-After")
             delay = None
@@ -116,8 +116,8 @@ class HttpRateProvider:
         try:
             response.raise_for_status()
             snapshot = self.decode_rates(response)
-        except (httpx.HTTPStatusError, ValueError, TypeError, KeyError) as exc:
-            raise CurrencyResponseError("Некорректный ответ сервиса курсов") from exc
+        except (httpx.HTTPStatusError, ValueError, TypeError, KeyError):
+            raise CurrencyResponseError("Некорректный ответ сервиса курсов") from None
         if not isinstance(snapshot, RateSnapshot) or snapshot.base != base:
             raise CurrencyResponseError("Некорректный снимок курсов")
         if not isinstance(snapshot.rates, Mapping):
