@@ -71,6 +71,8 @@ async def target(message: Message, state: FSMContext) -> None:
 @router.message(ConvertFlow.amount)
 async def amount(message: Message, state: FSMContext, converter, rate_provider) -> None:
     try:
+        if len(message.text or "") > 100:
+            raise ValueError("Сумма слишком длинная")
         value = Decimal((message.text or "").replace(",", "."))
         data = await state.get_data()
         result = await converter.convert(value, data["source"], data["target"])

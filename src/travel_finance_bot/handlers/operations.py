@@ -69,6 +69,8 @@ async def choose_category(callback: CallbackQuery, state: FSMContext) -> None:
 @router.message(OperationFlow.amount)
 async def amount(message: Message, state: FSMContext) -> None:
     try:
+        if len(message.text or "") > 100:
+            raise ValueError("Сумма слишком длинная")
         value = Decimal((message.text or "").replace(",", "."))
         if not value.is_finite() or value < 0:
             raise ValueError

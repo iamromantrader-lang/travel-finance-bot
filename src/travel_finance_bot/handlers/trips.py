@@ -40,8 +40,8 @@ async def create(callback: CallbackQuery, state: FSMContext) -> None:
 
 @router.message(TripFlow.name)
 async def name(message: Message, state: FSMContext) -> None:
-    if not (message.text or "").strip():
-        await message.answer("Введите название.")
+    if not (message.text or "").strip() or len(message.text.strip()) > 100:
+        await message.answer("Введите название длиной до 100 символов.")
         return
     await state.update_data(name=message.text.strip())
     await state.set_state(TripFlow.country)
@@ -50,8 +50,8 @@ async def name(message: Message, state: FSMContext) -> None:
 
 @router.message(TripFlow.country)
 async def country(message: Message, state: FSMContext) -> None:
-    if not (message.text or "").strip():
-        await message.answer("Введите страну.")
+    if not (message.text or "").strip() or len(message.text.strip()) > 100:
+        await message.answer("Введите страну длиной до 100 символов.")
         return
     await state.update_data(country=message.text.strip())
     await state.set_state(TripFlow.start)
@@ -101,6 +101,8 @@ async def travelers(message: Message, state: FSMContext) -> None:
 @router.message(TripFlow.total)
 async def total(message: Message, state: FSMContext) -> None:
     try:
+        if len(message.text or "") > 100:
+            raise ValueError("Сумма слишком длинная")
         value = Decimal((message.text or "").replace(",", "."))
         if not value.is_finite() or value < 0:
             raise ValueError
