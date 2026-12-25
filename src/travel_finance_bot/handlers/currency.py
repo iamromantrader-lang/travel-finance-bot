@@ -29,8 +29,10 @@ async def rates(message: Message, rate_provider) -> None:
         snapshot = await rate_provider.get_rates("USD")
         lines = [f"Курсы к {snapshot.base}"]
         lines.extend(f"{code}: {value}" for code, value in sorted(snapshot.rates.items()))
-        lines.append(f"Дата курса: {snapshot.as_of.isoformat() if snapshot.as_of else 'не указана'}")
-        lines.append("Источник: настроенный поставщик")
+        lines.append(f"Дата курса: {(snapshot.as_of or snapshot.retrieved_at).isoformat() if (snapshot.as_of or snapshot.retrieved_at) else 'не указана'}")
+        lines.append(f"Источник: {snapshot.source or 'не указан'}")
+        if snapshot.stale:
+            lines.append("Внимание: показан устаревший курс")
         await message.answer("\n".join(lines)[:4000], reply_markup=main_menu())
     except CurrencyError:
         await message.answer("Валютные данные сейчас недоступны.", reply_markup=main_menu())
@@ -83,8 +85,9 @@ async def amount(message: Message, state: FSMContext, converter, rate_provider) 
     await state.update_data(amount=str(value))
     await message.answer(
         f"{money(value, data['source'])} = {money(result, data['target'])}\n"
-        f"Источник: настроенный поставщик\n"
-        f"Дата курса: {snapshot.as_of.isoformat() if snapshot.as_of else 'не указана'}",
+        f"Источник: {snapshot.source or 'не указан'}\n"
+        f"Дата курса: {(snapshot.as_of or snapshot.retrieved_at).isoformat() if (snapshot.as_of or snapshot.retrieved_at) else 'не указана'}"
+        + ("\nВнимание: использован устаревший курс" if snapshot.stale else ""),
         reply_markup=actions())
 
 

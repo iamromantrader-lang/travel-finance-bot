@@ -49,7 +49,8 @@ class OperationService:
             context.prec = max(50, len(amount.as_tuple().digits) + 35)
             rate = target_rate / source_rate
         converted = await self.converter.convert(amount, currency, budget_currency)
-        return rate, "поставщик", snapshot.as_of.date() if snapshot.as_of else None, converted
+        source = "устаревший курс" if snapshot.stale else (snapshot.source or "поставщик")
+        return rate, source, snapshot.as_of.date() if snapshot.as_of else None, converted
 
     async def add(self, user_id: int, trip_id: int, kind: str, amount: Decimal, currency: str,
                   operation_date: date, description: str = "", category: ExpenseCategory | None = None,

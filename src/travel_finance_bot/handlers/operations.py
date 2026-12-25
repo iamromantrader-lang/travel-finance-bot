@@ -9,6 +9,7 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
+from travel_finance_bot.api.currency import CurrencyError
 from travel_finance_bot.keyboards.menu import confirmation, controls, main_menu
 from travel_finance_bot.presenters.finance import money, safe
 from travel_finance_bot.services.budget.models import CATEGORY_LABELS, ExpenseCategory
@@ -114,7 +115,7 @@ async def description(message: Message, state: FSMContext) -> None:
 
 
 @router.message(OperationFlow.manual_rate)
-async def manual_rate(message: Message, state: FSMContext, trips) -> None:
+async def manual_rate(message: Message, state: FSMContext, trips, rate_provider) -> None:
     try:
         value = None if message.text == "-" else Decimal((message.text or "").replace(",", "."))
         if value is not None and (not value.is_finite() or value <= 0):
@@ -123,13 +124,23 @@ async def manual_rate(message: Message, state: FSMContext, trips) -> None:
         await message.answer("Введите положительный курс или '-'.")
         return
     data = await state.get_data()
+    plan = await trips.get(message.from_user.id, data["trip_id"])
+    warning = ""
+    if value is None and data["currency"] != plan.currency:
+        try:
+            snapshot = await rate_provider.get_rates("USD")
+        except CurrencyError:
+            await message.answer("Курс недоступен. Введите ручной курс или отмените ввод.")
+            return
+        if snapshot.stale:
+            stamp = snapshot.as_of or snapshot.retrieved_at
+            warning = f"\nВнимание: устаревший курс от {stamp.isoformat() if stamp else 'неизвестной даты'}."
     await state.update_data(manual_rate=str(value) if value is not None else None)
     await state.set_state(OperationFlow.confirm)
-    plan = await trips.get(message.from_user.id, data["trip_id"])
     await message.answer(
         f"Подтвердите операцию: {money(Decimal(data['amount']), data['currency'])}\n"
         f"Курс к {plan.currency}: {value if value is not None else 'доступный курс'}\n"
-        f"Описание: {safe(data['description'])}", reply_markup=confirmation("op:confirm"), parse_mode="HTML")
+        f"Описание: {safe(data['description'])}{warning}", reply_markup=confirmation("op:confirm"), parse_mode="HTML")
 
 
 @router.callback_query(F.data.startswith("op:confirm:"))
@@ -164,7 +175,8 @@ async def confirm_operation(callback: CallbackQuery, state: FSMContext, operatio
         await callback.answer()
         return
     await state.clear()
-    await callback.message.answer(f"Операция #{record.id} сохранена.\nОстаток: {money(summary.balance, plan.currency)}",
+    warning = "\nВнимание: использован устаревший курс." if record.rate_source == "устаревший курс" else ""
+    await callback.message.answer(f"Операция #{record.id} сохранена.\nОстаток: {money(summary.balance, plan.currency)}{warning}",
                                   reply_markup=main_menu())
     await callback.answer()
 

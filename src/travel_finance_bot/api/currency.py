@@ -1,6 +1,8 @@
 """Контракты валютных курсов и транспорт без привязки к формату поставщика."""
 
 import asyncio
+from email.utils import parsedate_to_datetime
+from datetime import timezone
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -18,7 +20,9 @@ class CurrencyNetworkError(CurrencyError):
 
 
 class CurrencyRateLimitError(CurrencyError):
-    pass
+    def __init__(self, retry_after: float | None = None):
+        super().__init__("Превышен лимит запросов")
+        self.retry_after = retry_after
 
 
 class CurrencyServerError(CurrencyError):
@@ -38,6 +42,9 @@ class RateSnapshot:
     base: str
     rates: Mapping[str, Decimal]
     as_of: datetime | None = None
+    source: str | None = None
+    retrieved_at: datetime | None = None
+    stale: bool = False
 
 
 class RateProvider(Protocol):
@@ -55,7 +62,8 @@ class StaticRateProvider:
     async def get_rates(self, base: str) -> RateSnapshot:
         if base != self.snapshot.base:
             raise UnsupportedCurrencyError(base)
-        return self.snapshot
+        from dataclasses import replace
+        return replace(self.snapshot, source="тестовый адаптер")
 
     async def get_supported_currencies(self) -> frozenset[str]:
         return frozenset((self.snapshot.base, *self.snapshot.rates))
@@ -92,7 +100,17 @@ class HttpRateProvider:
         except (httpx.RequestError, TimeoutError) as exc:
             raise CurrencyNetworkError("Запрос курсов не выполнен") from exc
         if response.status_code == 429:
-            raise CurrencyRateLimitError("Превышен лимит запросов")
+            raw = response.headers.get("Retry-After")
+            delay = None
+            if raw:
+                try:
+                    delay = max(0.0, float(raw))
+                except ValueError:
+                    try:
+                        delay = max(0.0, (parsedate_to_datetime(raw) - datetime.now(timezone.utc)).total_seconds())
+                    except (TypeError, ValueError, OverflowError):
+                        pass
+            raise CurrencyRateLimitError(delay)
         if response.status_code >= 500:
             raise CurrencyServerError("Сервис курсов недоступен")
         try:

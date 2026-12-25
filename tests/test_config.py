@@ -33,3 +33,21 @@ def test_blank_database_path(env_file, monkeypatch):
     monkeypatch.setenv("DATABASE_PATH", "  ")
     with pytest.raises(ValueError, match="DATABASE_PATH"):
         load_settings(env_file)
+
+
+@pytest.mark.parametrize("line", [
+    "CACHE_TTL=nan", "CACHE_TTL=inf", "CACHE_MAX_STALE=-1",
+    "CACHE_MAX_SIZE=0", "HTTP_TIMEOUT=0", "API_RETRIES=-1",
+    "USER_RATE_LIMIT=0", "LOG_LEVEL=TRACE",
+])
+def test_invalid_resilience_config(env_file, line):
+    env_file.write_text(line + "\n")
+    with pytest.raises(ValueError):
+        load_settings(env_file)
+
+
+def test_configured_api_limit(env_file):
+    env_file.write_text("API_RATE_LIMIT=7\nAPI_RATE_PERIOD=30\n")
+    settings = load_settings(env_file)
+    assert settings.api_rate_limit == 7
+    assert settings.api_rate_period == 30

@@ -10,6 +10,7 @@ from aiogram.types import CallbackQuery, Chat, Message, Update, User
 
 from travel_finance_bot.api.currency import RateSnapshot, StaticRateProvider
 from travel_finance_bot.telegram import create_dispatcher
+from travel_finance_bot.config import Settings
 from travel_finance_bot.db.connection import open_database
 from travel_finance_bot.middlewares.services import UnavailableRateProvider
 
@@ -24,7 +25,8 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
 
     bot = Bot("123456:TEST_TOKEN")
     provider = StaticRateProvider(RateSnapshot("USD", {"EUR": Decimal("0.8")}))
-    dispatcher = create_dispatcher(str(tmp_path / "bot.sqlite3"), provider)
+    dispatcher = create_dispatcher(str(tmp_path / "bot.sqlite3"), provider,
+                                   Settings(database_path=str(tmp_path / "bot.sqlite3"), user_rate_limit=1000))
     user = User(id=17, is_bot=False, first_name="Тест")
     chat = Chat(id=17, type="private")
 
@@ -40,8 +42,15 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
     with patch.object(Bot, "__call__", fake_call):
         await send("/start", 1)
         await send("/convert", 2)
+        other_user = User(id=99, is_bot=False, first_name="Другой")
+        other_chat = Chat(id=99, type="private")
+        other_message = Message(message_id=61, date=datetime.now(), chat=other_chat,
+                                from_user=other_user, text="/convert")
+        await dispatcher.feed_update(bot, Update(update_id=61, message=other_message))
         await send("USD", 3)
         await send("EUR", 4)
+        await send("NaN", 62)
+        await send("Infinity", 63)
         await send("10", 5)
         await send("/cancel", 6)
         await send("/rates", 7)
@@ -91,8 +100,12 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
     texts = [getattr(item, "text", None) or "" for item in sent]
     assert any("Выберите раздел" in text for text in texts)
     assert any("8.00 EUR" in text for text in texts)
+    assert sum("Сумма или валютные данные некорректны" in text for text in texts) == 2
+    other_state = await dispatcher.fsm.get_context(bot, chat_id=99, user_id=99).get_state()
+    assert other_state == "ConvertFlow:source"
     assert any("Ввод отменён" in text for text in texts)
     assert any("EUR: 0.8" in text for text in texts)
+    assert any("тестовый адаптер" in text for text in texts)
     assert any("недоступны" in text for text in texts)
     assert any("Путешествие #1 сохранено" in text for text in texts)
     assert any("Операция #1 сохранена" in text for text in texts)
@@ -103,6 +116,10 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
     async with open_database(tmp_path / "bot.sqlite3") as db:
         count = (await db.execute_fetchall("SELECT COUNT(*) FROM operations"))[0][0]
         assert count == 1
+    from unittest.mock import AsyncMock
+    provider.aclose = AsyncMock()
+    await dispatcher.emit_shutdown()
+    provider.aclose.assert_awaited_once()
     await bot.session.close()
 
 
