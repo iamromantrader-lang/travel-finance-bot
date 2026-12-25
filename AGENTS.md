@@ -15,6 +15,12 @@ Travel Finance Bot. Apply these rules throughout the repository and at every dev
 - Comments and docstrings explain actual behavior, contracts or non-obvious constraints only. No agent narration, progress reports, future plans or historical work summaries in code files.
 - Do not use em dash characters (U+2014) anywhere in repository text or code. Use ordinary hyphens, colons or punctuation instead.
 
+- Write comments, docstrings, user messages, exception descriptions, diagnostics, documentation and test scenario descriptions in Russian.
+- Keep class, function, variable, package and technical identifier names in English.
+- Keep library and protocol names, external API parameters and technical constants unchanged.
+- Do not add comments without a useful explanation. Use UTF-8 for repository text.
+- Do not use U+2014 in any tracked text file.
+
 ## Git workflow
 
 - Start each task by checking git status -sb and the current branch. Preserve existing user changes.

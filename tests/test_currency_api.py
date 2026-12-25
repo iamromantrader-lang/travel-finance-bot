@@ -43,7 +43,7 @@ async def test_http_status(status, error):
 
 async def test_network_error():
     def failure(request):
-        raise httpx.ConnectError("offline", request=request)
+        raise httpx.ConnectError("нет сети", request=request)
     async with make_provider(failure) as provider:
         with pytest.raises(CurrencyNetworkError):
             await provider.get_rates("USD")
@@ -57,7 +57,7 @@ async def test_bad_response():
 
 async def test_unsupported_before_request():
     def unexpected(request):
-        raise AssertionError("No request expected")
+        raise AssertionError("Запрос не ожидался")
     async with make_provider(unexpected) as provider:
         with pytest.raises(UnsupportedCurrencyError):
             await provider.get_rates("JPY")

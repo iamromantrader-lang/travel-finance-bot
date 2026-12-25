@@ -1,4 +1,4 @@
-"""Currency rate contracts and transport independent of a provider response format."""
+"""Контракты валютных курсов и транспорт без привязки к формату поставщика."""
 
 import asyncio
 from dataclasses import dataclass
@@ -10,7 +10,7 @@ import httpx
 
 
 class CurrencyError(Exception):
-    """Base error for unavailable or invalid currency data."""
+    """Базовая ошибка недоступных или некорректных валютных данных."""
 
 
 class CurrencyNetworkError(CurrencyError):
@@ -47,7 +47,7 @@ class RateProvider(Protocol):
 
 
 class StaticRateProvider:
-    """Deterministic adapter for offline use and tests."""
+    """Адаптер с фиксированными данными для локальной работы и тестов."""
 
     def __init__(self, snapshot: RateSnapshot):
         self.snapshot = snapshot
@@ -62,7 +62,7 @@ class StaticRateProvider:
 
 
 class HttpRateProvider:
-    """Transport adapter configured with a provider-specific request and decoder."""
+    """Транспортный адаптер с внедряемым запросом и декодером поставщика."""
 
     def __init__(
         self,
@@ -73,7 +73,7 @@ class HttpRateProvider:
         timeout: float = 10.0,
     ):
         if timeout <= 0:
-            raise ValueError("timeout must be positive")
+            raise ValueError("Тайм-аут должен быть положительным")
         self.client = client
         self.request_for_base = request_for_base
         self.decode_rates = decode_rates
@@ -90,24 +90,24 @@ class HttpRateProvider:
             async with asyncio.timeout(self.timeout):
                 response = await self.client.send(self.request_for_base(base))
         except (httpx.RequestError, TimeoutError) as exc:
-            raise CurrencyNetworkError("Currency request failed") from exc
+            raise CurrencyNetworkError("Запрос курсов не выполнен") from exc
         if response.status_code == 429:
-            raise CurrencyRateLimitError("Rate limit reached")
+            raise CurrencyRateLimitError("Превышен лимит запросов")
         if response.status_code >= 500:
-            raise CurrencyServerError("Currency service unavailable")
+            raise CurrencyServerError("Сервис курсов недоступен")
         try:
             response.raise_for_status()
             snapshot = self.decode_rates(response)
         except (httpx.HTTPStatusError, ValueError, TypeError, KeyError) as exc:
-            raise CurrencyResponseError("Invalid currency response") from exc
+            raise CurrencyResponseError("Некорректный ответ сервиса курсов") from exc
         if not isinstance(snapshot, RateSnapshot) or snapshot.base != base:
-            raise CurrencyResponseError("Invalid currency snapshot")
+            raise CurrencyResponseError("Некорректный снимок курсов")
         if not isinstance(snapshot.rates, Mapping):
-            raise CurrencyResponseError("Invalid rates mapping")
+            raise CurrencyResponseError("Некорректный набор курсов")
         for code, value in snapshot.rates.items():
             if (code not in self.currencies or not isinstance(value, Decimal)
                     or not value.is_finite() or value <= 0):
-                raise CurrencyResponseError("Invalid rate")
+                raise CurrencyResponseError("Некорректный курс")
         return snapshot
 
     async def aclose(self) -> None:

@@ -1,4 +1,4 @@
-"""Financial conversion independent of HTTP and Telegram."""
+"""Конвертация валют без зависимости от HTTP и Telegram."""
 
 from decimal import Decimal, InvalidOperation, localcontext
 
@@ -14,7 +14,7 @@ CURRENCY_MINOR_UNITS = {"JPY": 0, "KRW": 0, "KWD": 3, "BHD": 3}
 
 def currency_code(value: str) -> str:
     if not isinstance(value, str) or len(value) != 3 or not value.isascii() or not value.isalpha():
-        raise ValueError("Invalid currency code")
+        raise ValueError("Некорректный код валюты")
     return value.upper()
 
 
@@ -25,7 +25,7 @@ class ConversionService:
 
     async def convert(self, amount: Decimal, source: str, target: str) -> Decimal:
         if not isinstance(amount, Decimal) or not amount.is_finite() or amount < 0:
-            raise ValueError("Amount must be a non-negative finite Decimal")
+            raise ValueError("Сумма должна быть неотрицательным конечным Decimal")
         source, target = currency_code(source), currency_code(target)
         supported = await self.provider.get_supported_currencies()
         if source not in supported:
@@ -34,12 +34,12 @@ class ConversionService:
             raise UnsupportedCurrencyError(target)
         snapshot = await self.provider.get_rates(self.base)
         if snapshot.base != self.base:
-            raise CurrencyResponseError("Unexpected base currency")
+            raise CurrencyResponseError("Неожиданная базовая валюта")
 
         def rate(code: str) -> Decimal:
             value = Decimal(1) if code == self.base else snapshot.rates.get(code)
             if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
-                raise CurrencyResponseError(f"Invalid or missing rate for {code}")
+                raise CurrencyResponseError(f"Некорректный или отсутствующий курс для {code}")
             return value
 
         source_rate, target_rate = rate(source), rate(target)
@@ -51,4 +51,4 @@ class ConversionService:
                 result = amount * target_rate / source_rate
                 return result.quantize(quantum)
         except InvalidOperation as exc:
-            raise ValueError("Amount exceeds supported precision") from exc
+            raise ValueError("Сумма превышает поддерживаемую точность") from exc
