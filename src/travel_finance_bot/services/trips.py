@@ -39,14 +39,14 @@ class TripService:
 
     async def update(self, user_id: int, trip_id: int, plan: BudgetPlan) -> None:
         validate_plan(plan)
-        current = await self.get(user_id, trip_id)
-        if current.currency != plan.currency:
-            row = await (await self.db.execute("SELECT 1 FROM operations WHERE trip_id=? AND user_id=? LIMIT 1",
-                                             (trip_id, user_id))).fetchone()
-            if row:
-                raise ValueError("Нельзя изменить валюту бюджета после финансовых операций")
         await self.db.execute("BEGIN IMMEDIATE")
         try:
+            current = await self.get(user_id, trip_id)
+            if current.currency != plan.currency:
+                row = await (await self.db.execute("SELECT 1 FROM operations WHERE trip_id=? AND user_id=? LIMIT 1",
+                                                 (trip_id, user_id))).fetchone()
+                if row:
+                    raise ValueError("Нельзя изменить валюту бюджета после финансовых операций")
             await self.repo.update(user_id, trip_id, plan)
             await self.db.commit()
         except Exception:

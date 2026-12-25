@@ -24,6 +24,10 @@ class ConversionService:
         self.base = currency_code(base)
 
     async def convert(self, amount: Decimal, source: str, target: str) -> Decimal:
+        result, _ = await self.convert_with_snapshot(amount, source, target)
+        return result
+
+    async def convert_with_snapshot(self, amount: Decimal, source: str, target: str):
         if not isinstance(amount, Decimal) or not amount.is_finite() or amount < 0:
             raise ValueError("Сумма должна быть неотрицательным конечным Decimal")
         source, target = currency_code(source), currency_code(target)
@@ -33,6 +37,23 @@ class ConversionService:
         if target not in supported:
             raise UnsupportedCurrencyError(target)
         snapshot = await self.provider.get_rates(self.base)
+        return self.convert_snapshot(amount, source, target, snapshot), snapshot
+
+    def convert_at_rate(self, amount: Decimal, rate: Decimal, target: str) -> Decimal:
+        if not isinstance(amount, Decimal) or not amount.is_finite() or amount < 0:
+            raise ValueError("Сумма должна быть неотрицательным конечным Decimal")
+        if not isinstance(rate, Decimal) or not rate.is_finite() or rate <= 0:
+            raise CurrencyResponseError("Некорректный валютный курс")
+        units = CURRENCY_MINOR_UNITS.get(currency_code(target), 2)
+        quantum = Decimal(1).scaleb(-units)
+        try:
+            with localcontext() as context:
+                context.prec = max(50, len(amount.as_tuple().digits) + len(rate.as_tuple().digits) + 35)
+                return (amount * rate).quantize(quantum)
+        except InvalidOperation as exc:
+            raise ValueError("Сумма превышает поддерживаемую точность") from exc
+
+    def convert_snapshot(self, amount: Decimal, source: str, target: str, snapshot) -> Decimal:
         if snapshot.base != self.base:
             raise CurrencyResponseError("Неожиданная базовая валюта")
 

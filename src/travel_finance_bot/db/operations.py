@@ -56,6 +56,10 @@ class OperationRepository:
                      amount: Decimal, currency: str, rate: Decimal, rate_source: str, rate_date: date | None,
                      budget_amount: Decimal, operation_date: date, description: str, request_id: str | None,
                      request_hash: str | None) -> Operation:
+        owner = await (await self.db.execute("SELECT 1 FROM trips WHERE id=? AND user_id=?",
+                                            (trip_id, user_id))).fetchone()
+        if owner is None:
+            raise LookupError("Путешествие не найдено")
         cursor = await self.db.execute(
             "INSERT INTO operations(user_id,trip_id,kind,category,amount,currency,rate,rate_source,rate_date,budget_amount,operation_date,description,request_id,request_hash) "
             "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",

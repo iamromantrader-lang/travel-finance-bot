@@ -97,6 +97,21 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         stranger_query = CallbackQuery(id="60", from_user=stranger, chat_instance="test",
                                        data="trip:select:1", message=stranger_message)
         await dispatcher.feed_update(bot, Update(update_id=60, callback_query=stranger_query))
+        await click("budget:reserve", 70)
+        await send("5", 71)
+        await click("budget:category:food", 72)
+        await send("20", 73)
+        await send("/settings", 74)
+        await send("EUR", 75)
+        await send("/help", 76)
+        await click("trip:edit:1", 77)
+        for number, value in enumerate(("Изменённая поездка", "Франция", "2026-01-01",
+                                         "2026-01-03", "2", "100", "USD", "EUR"), 78):
+            await send(value, number)
+        await click("trip:confirm:yes", 86)
+        await click("trip:archive:1", 87)
+        await click("trip:archiveok:1:yes", 88)
+        await click("trip:archiveok:1:yes", 89)
     texts = [getattr(item, "text", None) or "" for item in sent]
     assert any("Выберите раздел" in text for text in texts)
     assert any("8.00 EUR" in text for text in texts)
@@ -112,10 +127,17 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
     assert any("Статистика поездки" in text for text in texts)
     assert any("Расход удалён" in text for text in texts)
     assert any("Пополнение" in text for text in texts)
+    assert any("Бюджет обновлён" in text for text in texts)
+    assert any("Основная валюта: EUR" in text for text in texts)
+    assert any("Архивирована" in text or "архивирована" in text for text in texts)
     assert any(getattr(item, "show_alert", False) for item in sent)
     async with open_database(tmp_path / "bot.sqlite3") as db:
         count = (await db.execute_fetchall("SELECT COUNT(*) FROM operations"))[0][0]
         assert count == 1
+        row = (await db.execute_fetchall("SELECT name,reserve,archived FROM trips WHERE id=1"))[0]
+        assert tuple(row) == ("Изменённая поездка", "5", 1)
+        allocation = (await db.execute_fetchall("SELECT amount FROM allocations WHERE trip_id=1 AND category='food'"))[0][0]
+        assert allocation == "20"
     from unittest.mock import AsyncMock
     provider.aclose = AsyncMock()
     await dispatcher.emit_shutdown()

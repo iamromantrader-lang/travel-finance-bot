@@ -30,12 +30,12 @@ class OperationService:
 
     async def _convert(self, amount: Decimal, currency: str, budget_currency: str,
                        manual_rate: Decimal | None, rate_date: date | None):
+        if currency == budget_currency and manual_rate is not None and manual_rate != Decimal(1):
+            raise ValueError("Ручной курс для одинаковых валют должен быть равен единице")
         if manual_rate is not None:
             if not isinstance(manual_rate, Decimal) or not manual_rate.is_finite() or manual_rate <= 0:
                 raise ValueError("Ручной курс должен быть положительным Decimal")
-            with localcontext() as context:
-                context.prec = max(50, len(amount.as_tuple().digits) + 35)
-                converted = amount * manual_rate
+            converted = self.converter.convert_at_rate(amount, manual_rate, budget_currency)
             return manual_rate, "ручной", rate_date, converted
         if currency == budget_currency:
             return Decimal(1), "та же валюта", None, amount
@@ -48,7 +48,7 @@ class OperationService:
         with localcontext() as context:
             context.prec = max(50, len(amount.as_tuple().digits) + 35)
             rate = target_rate / source_rate
-        converted = await self.converter.convert(amount, currency, budget_currency)
+        converted = self.converter.convert_snapshot(amount, currency, budget_currency, snapshot)
         source = "устаревший курс" if snapshot.stale else (snapshot.source or "поставщик")
         return rate, source, snapshot.as_of.date() if snapshot.as_of else None, converted
 
@@ -106,9 +106,7 @@ class OperationService:
             new_currency = currency_code(currency) if currency is not None else old.currency
             if new_currency == old.currency and manual_rate is None:
                 rate, source, actual_rate_date = old.rate, old.rate_source, old.rate_date
-                with localcontext() as context:
-                    context.prec = max(50, len(amount.as_tuple().digits) + 35)
-                    converted = amount * rate
+                converted = self.converter.convert_at_rate(amount, rate, budget_currency)
             else:
                 rate, source, actual_rate_date, converted = await self._convert(
                     amount, new_currency, budget_currency, manual_rate, rate_date)

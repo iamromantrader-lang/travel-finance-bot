@@ -77,8 +77,7 @@ async def amount(message: Message, state: FSMContext, converter, rate_provider) 
             raise ValueError("Сумма слишком длинная")
         value = Decimal((message.text or "").replace(",", "."))
         data = await state.get_data()
-        result = await converter.convert(value, data["source"], data["target"])
-        snapshot = await rate_provider.get_rates(converter.base)
+        result, snapshot = await converter.convert_with_snapshot(value, data["source"], data["target"])
     except (InvalidOperation, ValueError, CurrencyError):
         await message.answer("Сумма или валютные данные некорректны либо недоступны. Проверьте ввод.")
         return

@@ -25,7 +25,8 @@ def summary_text(summary, currency: str) -> str:
              f"Пополнения: {money(summary.topups, currency)}",
              f"Общие расходы: {money(summary.expenses, currency)}",
              f"Остаток: {money(summary.balance, currency)}",
-             f"Использовано: {summary.usage_percent:.1f}%",
+             f"Использовано: {summary.usage_percent:.1f}%" if summary.usage_percent is not None
+             else "Использовано: не определяется",
              f"Дневной бюджет: {money(summary.daily_budget, currency)}",
              f"Средний фактический расход: {money(summary.average_actual_daily, currency)}",
              f"Доступный дневной бюджет: {money(summary.available_daily, currency)}",

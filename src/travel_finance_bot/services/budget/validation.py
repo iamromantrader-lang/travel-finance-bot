@@ -1,7 +1,7 @@
 """Проверка входных данных плана путешествия."""
 
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from travel_finance_bot.services.converter import currency_code
 
@@ -32,5 +32,9 @@ def validate_plan(plan: BudgetPlan) -> None:
         if not isinstance(category, ExpenseCategory):
             raise ValueError("Неизвестная категория расходов")
         valid_money(amount, category.value)
-    if sum(plan.allocations.values(), Decimal(0)) + plan.reserve > plan.total:
-        raise ValueError("Распределение и резерв превышают общий бюджет")
+    values = [plan.total, plan.reserve, *plan.allocations.values()]
+    with localcontext() as context:
+        context.prec = max(50, max(len(value.as_tuple().digits) for value in values)
+                           + len(str(len(values))) + 35)
+        if sum(plan.allocations.values(), Decimal(0)) + plan.reserve > plan.total:
+            raise ValueError("Распределение и резерв превышают общий бюджет")

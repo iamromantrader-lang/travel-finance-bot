@@ -18,12 +18,14 @@ class BudgetPlanningService:
     async def summarize(self, plan: BudgetPlan) -> BudgetSummary:
         validate_plan(plan)
         days = (plan.end_date - plan.start_date).days + 1
-        allocated = sum(plan.allocations.values(), Decimal(0))
         destination_total = await self.converter.convert(
             plan.total, plan.currency, plan.destination_currency
         )
         with localcontext() as context:
-            context.prec = max(50, len(plan.total.as_tuple().digits) + 35)
+            values = [plan.total, plan.reserve, *plan.allocations.values()]
+            context.prec = max(50, max(len(value.as_tuple().digits) for value in values)
+                               + len(str(len(values))) + 35)
+            allocated = sum(plan.allocations.values(), Decimal(0))
             return BudgetSummary(
                 duration_days=days,
                 daily_budget=plan.total / days,
