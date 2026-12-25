@@ -23,7 +23,7 @@ def actions() -> InlineKeyboardMarkup:
 
 
 @router.message(Command("rates"))
-@router.message(F.text == "Курсы валют")
+@router.message(F.text == "💱 Курсы валют")
 async def rates(message: Message, rate_provider) -> None:
     try:
         snapshot = await rate_provider.get_rates("USD")
@@ -39,7 +39,7 @@ async def rates(message: Message, rate_provider) -> None:
 
 
 @router.message(Command("convert"))
-@router.message(F.text == "Конвертер валют")
+@router.message(F.text == "💵 Конвертер валют")
 async def start_convert(message: Message, state: FSMContext) -> None:
     await state.clear()
     await state.set_state(ConvertFlow.source)

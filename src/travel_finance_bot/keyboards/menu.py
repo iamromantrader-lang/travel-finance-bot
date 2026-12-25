@@ -2,9 +2,9 @@
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
 
-MENU_LABELS = ["Курсы валют", "Конвертер валют", "Мои путешествия", "Бюджет",
-               "Добавить расход", "Пополнить бюджет", "История операций", "Статистика",
-               "Настройки", "Помощь"]
+MENU_LABELS = ["💱 Курсы валют", "💵 Конвертер валют", "✈️ Мои путешествия", "💰 Бюджет",
+               "🛒 Добавить расход", "➕ Пополнить бюджет", "📋 История операций", "📊 Статистика",
+               "⚙️ Настройки", "❓ Помощь"]
 
 
 def main_menu() -> ReplyKeyboardMarkup:

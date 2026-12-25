@@ -19,7 +19,7 @@ router = Router()
 
 
 @router.message(Command("trips"))
-@router.message(F.text == "Мои путешествия")
+@router.message(F.text == "✈️ Мои путешествия")
 async def list_trips(message: Message, trips) -> None:
     items = await trips.list(message.from_user.id)
     await message.answer("Ваши путешествия:" if items else "Путешествий пока нет.",

@@ -49,7 +49,7 @@ async def show(message: Message, user_id: int, state: FSMContext, trips, operati
 
 
 @router.message(Command("history"))
-@router.message(F.text == "История операций")
+@router.message(F.text == "📋 История операций")
 async def history(message: Message, state: FSMContext, trips, operations) -> None:
     await state.clear()
     await show(message, message.from_user.id, state, trips, operations)

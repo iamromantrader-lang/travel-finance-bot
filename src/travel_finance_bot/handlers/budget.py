@@ -32,7 +32,7 @@ async def active_plan(user_id: int, trips):
 
 
 @router.message(Command("budget"))
-@router.message(F.text == "Бюджет")
+@router.message(F.text == "💰 Бюджет")
 async def show_budget(message: Message, trips) -> None:
     try:
         trip_id, plan = await active_plan(message.from_user.id, trips)
@@ -80,7 +80,7 @@ async def update_budget(message: Message, state: FSMContext, trips) -> None:
     await message.answer("Бюджет обновлён.", reply_markup=main_menu())
 
 
-@router.message(F.text == "Статистика")
+@router.message(F.text == "📊 Статистика")
 async def show_statistics(message: Message, trips, finance) -> None:
     try:
         trip_id, plan = await active_plan(message.from_user.id, trips)
@@ -91,7 +91,7 @@ async def show_statistics(message: Message, trips, finance) -> None:
 
 
 @router.message(Command("settings"))
-@router.message(F.text == "Настройки")
+@router.message(F.text == "⚙️ Настройки")
 async def settings(message: Message, state: FSMContext, trips) -> None:
     await state.clear()
     current = await trips.preferred_currency(message.from_user.id)

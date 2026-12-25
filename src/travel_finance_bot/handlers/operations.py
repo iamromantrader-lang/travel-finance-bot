@@ -41,12 +41,12 @@ async def start_operation(message: Message, state: FSMContext, trips, kind: str)
 
 
 @router.message(Command("expense"))
-@router.message(F.text == "Добавить расход")
+@router.message(F.text == "🛒 Добавить расход")
 async def start_expense(message: Message, state: FSMContext, trips) -> None:
     await start_operation(message, state, trips, "expense")
 
 
-@router.message(F.text == "Пополнить бюджет")
+@router.message(F.text == "➕ Пополнить бюджет")
 async def start_topup(message: Message, state: FSMContext, trips) -> None:
     await start_operation(message, state, trips, "topup")
 

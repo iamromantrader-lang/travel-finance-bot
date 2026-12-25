@@ -12,6 +12,8 @@ from travel_finance_bot.api.currency import RateSnapshot, StaticRateProvider
 from travel_finance_bot.telegram import create_dispatcher
 from travel_finance_bot.config import Settings
 from travel_finance_bot.db.connection import open_database
+from travel_finance_bot.handlers.menu import WELCOME
+from travel_finance_bot.keyboards.menu import MENU_LABELS
 from travel_finance_bot.middlewares.services import UnavailableRateProvider
 
 
@@ -41,6 +43,28 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
 
     with patch.object(Bot, "__call__", fake_call):
         await send("/start", 1)
+        welcome = sent[-1]
+        assert welcome.text == WELCOME
+        assert welcome.parse_mode == "HTML"
+        assert "<b>🌍 Добро пожаловать в Travel Finance Bot!</b>" in welcome.text
+        assert "<b>Что я умею:</b>" in welcome.text
+        assert "✈️ Планировать поездки и вести учёт расходов по каждой из них." in welcome.text
+        assert [button.text for row in welcome.reply_markup.keyboard for button in row] == MENU_LABELS
+        assert all(len(row) == 2 for row in welcome.reply_markup.keyboard)
+        await send("/menu", 100)
+        assert sent[-1].text == "<b>Travel Finance Bot</b>\nВыберите раздел."
+        expected = (
+            "Курсы к USD", "Введите исходную валюту", "Путешествий пока нет",
+            "Выберите активное путешествие", "Сначала выберите активную поездку",
+            "Сначала выберите активную поездку", "Сначала выберите активную поездку",
+            "Выберите активное путешествие", "Основная валюта", "Выберите раздел в меню",
+        )
+        for number, (label, fragment) in enumerate(zip(MENU_LABELS, expected, strict=True), 101):
+            await send("/menu", number + 20)
+            before = len(sent)
+            await send(label, number)
+            assert len(sent) > before, label
+            assert fragment in sent[-1].text, label
         await send("/convert", 2)
         other_user = User(id=99, is_bot=False, first_name="Другой")
         other_chat = Chat(id=99, type="private")
@@ -73,7 +97,7 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         await click("op:confirm:yes", 31)
         await click("op:confirm:yes", 32)
         await send("/history", 33)
-        await send("Статистика", 34)
+        await send("📊 Статистика", 34)
         await click("op:edit:1", 35)
         await click("expense:category:food", 36)
         for number, value in enumerate(("7", "USD", "2026-01-02", "Ужин", "-"), 37):
@@ -82,7 +106,7 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         await click("op:delete:1", 44)
         await click("op:deleteok:1:yes", 45)
         await click("op:deleteok:1:yes", 46)
-        await send("Пополнить бюджет", 47)
+        await send("➕ Пополнить бюджет", 47)
         for number, value in enumerate(("10", "USD", "2026-01-02", "Резерв", "-"), 48):
             await send(value, number)
         await click("op:confirm:yes", 54)
