@@ -1,5 +1,7 @@
 """Запись финансовых операций с фиксацией применённого курса."""
 
+import hashlib
+import json
 from datetime import date
 from decimal import Decimal, localcontext
 
@@ -61,18 +63,26 @@ class OperationService:
             raise ValueError("Некорректная дата или описание")
         if request_id is not None and (not isinstance(request_id, str) or not request_id.strip()):
             raise ValueError("Некорректный идентификатор запроса")
+        fingerprint = hashlib.sha256(json.dumps(
+            [trip_id, kind, str(amount), currency, operation_date.isoformat(), description,
+             category.value if category else None, str(manual_rate) if manual_rate is not None else None,
+             rate_date.isoformat() if rate_date else None], ensure_ascii=False,
+            separators=(",", ":")).encode("utf-8")).hexdigest()
         await self.db.execute("BEGIN IMMEDIATE")
         try:
             budget_currency = await self._trip_currency(user_id, trip_id)
             if request_id:
                 existing = await self.repo.by_request(user_id, request_id)
                 if existing:
+                    if existing.request_hash != fingerprint:
+                        raise ValueError("Идентификатор запроса уже использован для другой операции")
                     await self.db.commit()
                     return existing
             rate, source, actual_rate_date, converted = await self._convert(
                 amount, currency, budget_currency, manual_rate, rate_date)
             result = await self.repo.create(user_id, trip_id, kind, category, amount, currency, rate, source,
-                                            actual_rate_date, converted, operation_date, description, request_id)
+                                            actual_rate_date, converted, operation_date, description, request_id,
+                                            fingerprint if request_id else None)
             await self.db.commit()
             return result
         except Exception:

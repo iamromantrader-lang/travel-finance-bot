@@ -2,7 +2,7 @@
 
 import aiosqlite
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS operations (
     operation_date TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     request_id TEXT,
+    request_hash TEXT,
     CHECK((kind = 'expense' AND category IS NOT NULL) OR
           (kind = 'topup' AND category IS NULL)),
     UNIQUE(user_id, request_id)
@@ -68,9 +69,12 @@ async def initialize(db: aiosqlite.Connection) -> None:
         return
     await db.execute("BEGIN IMMEDIATE")
     try:
-        for statement in SCHEMA.split(";"):
-            if statement.strip():
-                await db.execute(statement)
+        if version == 0:
+            for statement in SCHEMA.split(";"):
+                if statement.strip():
+                    await db.execute(statement)
+        elif version == 1:
+            await db.execute("ALTER TABLE operations ADD COLUMN request_hash TEXT")
         await db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         await db.commit()
     except Exception:

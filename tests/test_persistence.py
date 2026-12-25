@@ -50,4 +50,4 @@ async def test_schema_reopen_and_trips(tmp_path, plan):
         assert await trips.preferred_currency(1) == "EUR"
         await trips.update(1, first, replace(plan, total=Decimal("200")))
         assert (await trips.get(1, first)).total == Decimal("200")
-        assert (await db.execute_fetchall("PRAGMA user_version"))[0][0] == 1
+        assert (await db.execute_fetchall("PRAGMA user_version"))[0][0] == 2

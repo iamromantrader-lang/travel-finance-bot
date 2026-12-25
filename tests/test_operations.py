@@ -92,3 +92,27 @@ async def test_rollback_missing_rate_and_day_boundaries(tmp_path):
         assert before.available_daily == Decimal(9)
         assert after.available_daily == 0
         assert after.average_actual_daily == Decimal(1)
+
+
+@pytest.mark.asyncio
+async def test_request_id_conflict_and_user_scope(tmp_path):
+    async with open_database(tmp_path / "requests.sqlite3") as db:
+        converter = ConversionService(StaticRateProvider(RateSnapshot("USD", {})), "USD")
+        trips = TripService(db, BudgetPlanningService(converter))
+        operations = OperationService(db, converter)
+        plan = BudgetPlan("Тур", "США", date(2026, 1, 1), date(2026, 1, 1), 1,
+                          Decimal(10), "USD", "USD")
+        first = await trips.create(1, plan)
+        second = await trips.create(2, plan)
+        day = date(2026, 1, 1)
+        original = await operations.add(1, first, "expense", Decimal(1), "USD", day,
+                                        category=ExpenseCategory.FOOD, request_id="same")
+        assert (await operations.add(1, first, "expense", Decimal(1), "USD", day,
+                                     category=ExpenseCategory.FOOD, request_id="same")).id == original.id
+        with pytest.raises(ValueError, match="Идентификатор запроса"):
+            await operations.add(1, first, "expense", Decimal(2), "USD", day,
+                                 category=ExpenseCategory.FOOD, request_id="same")
+        assert len(await operations.history(1, first)) == 1
+        other = await operations.add(2, second, "expense", Decimal(1), "USD", day,
+                                     category=ExpenseCategory.FOOD, request_id="same")
+        assert other.id != original.id

@@ -24,6 +24,7 @@ class Operation:
     operation_date: date
     description: str
     request_id: str | None
+    request_hash: str | None
 
 
 def from_row(row: aiosqlite.Row) -> Operation:
@@ -32,7 +33,7 @@ def from_row(row: aiosqlite.Row) -> Operation:
                      Decimal(row['amount']), row['currency'], Decimal(row['rate']),
                      row['rate_source'], date.fromisoformat(row['rate_date']) if row['rate_date'] else None,
                      Decimal(row['budget_amount']), date.fromisoformat(row['operation_date']),
-                     row['description'], row['request_id'])
+                     row['description'], row['request_id'], row['request_hash'])
 
 
 class OperationRepository:
@@ -53,13 +54,14 @@ class OperationRepository:
 
     async def create(self, user_id: int, trip_id: int, kind: str, category: ExpenseCategory | None,
                      amount: Decimal, currency: str, rate: Decimal, rate_source: str, rate_date: date | None,
-                     budget_amount: Decimal, operation_date: date, description: str, request_id: str | None) -> Operation:
+                     budget_amount: Decimal, operation_date: date, description: str, request_id: str | None,
+                     request_hash: str | None) -> Operation:
         cursor = await self.db.execute(
-            "INSERT INTO operations(user_id,trip_id,kind,category,amount,currency,rate,rate_source,rate_date,budget_amount,operation_date,description,request_id) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO operations(user_id,trip_id,kind,category,amount,currency,rate,rate_source,rate_date,budget_amount,operation_date,description,request_id,request_hash) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (user_id, trip_id, kind, category.value if category else None, str(amount), currency,
              str(rate), rate_source, rate_date.isoformat() if rate_date else None,
-             str(budget_amount), operation_date.isoformat(), description, request_id))
+             str(budget_amount), operation_date.isoformat(), description, request_id, request_hash))
         return await self.get(user_id, cursor.lastrowid)
 
     async def update(self, user_id: int, operation_id: int, category: ExpenseCategory, amount: Decimal,
