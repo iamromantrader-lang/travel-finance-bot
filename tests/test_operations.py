@@ -116,3 +116,26 @@ async def test_request_id_conflict_and_user_scope(tmp_path):
         other = await operations.add(2, second, "expense", Decimal(1), "USD", day,
                                      category=ExpenseCategory.FOOD, request_id="same")
         assert other.id != original.id
+
+
+@pytest.mark.asyncio
+async def test_concurrent_request_id(tmp_path):
+    import asyncio
+
+    path = tmp_path / "concurrent.sqlite3"
+    async with open_database(path) as first_db, open_database(path) as second_db:
+        converter = ConversionService(StaticRateProvider(RateSnapshot("USD", {})), "USD")
+        trips = TripService(first_db, BudgetPlanningService(converter))
+        trip_id = await trips.create(1, BudgetPlan("Тур", "США", date(2026, 1, 1),
+            date(2026, 1, 1), 1, Decimal(10), "USD", "USD"))
+        first = OperationService(first_db, converter)
+        second = OperationService(second_db, converter)
+
+        async def submit(service):
+            return await service.add(1, trip_id, "expense", Decimal(1), "USD",
+                                     date(2026, 1, 1), category=ExpenseCategory.FOOD,
+                                     request_id="конкурентный")
+
+        results = await asyncio.gather(submit(first), submit(second))
+        assert results[0].id == results[1].id
+        assert len(await first.history(1, trip_id)) == 1

@@ -1,0 +1,99 @@
+"""Просмотр курсов и диалог конвертации."""
+
+from decimal import Decimal, InvalidOperation
+
+from aiogram import F, Router
+from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+
+from travel_finance_bot.api.currency import CurrencyError
+from travel_finance_bot.keyboards.menu import controls, main_menu
+from travel_finance_bot.presenters.finance import money
+from travel_finance_bot.services.converter import currency_code
+from travel_finance_bot.states.dialogs import ConvertFlow
+
+router = Router()
+
+
+def actions() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="Поменять направление", callback_data="conv:swap")], [
+        InlineKeyboardButton(text="Повторить", callback_data="conv:repeat")]])
+
+
+@router.message(Command("rates"))
+@router.message(F.text == "Курсы валют")
+async def rates(message: Message, rate_provider) -> None:
+    try:
+        snapshot = await rate_provider.get_rates("USD")
+        lines = [f"Курсы к {snapshot.base}"]
+        lines.extend(f"{code}: {value}" for code, value in sorted(snapshot.rates.items()))
+        lines.append(f"Дата курса: {snapshot.as_of.isoformat() if snapshot.as_of else 'не указана'}")
+        lines.append("Источник: настроенный поставщик")
+        await message.answer("\n".join(lines)[:4000], reply_markup=main_menu())
+    except CurrencyError:
+        await message.answer("Валютные данные сейчас недоступны.", reply_markup=main_menu())
+
+
+@router.message(Command("convert"))
+@router.message(F.text == "Конвертер валют")
+async def start_convert(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await state.set_state(ConvertFlow.source)
+    await message.answer("Введите исходную валюту, например USD.", reply_markup=controls())
+
+
+@router.message(ConvertFlow.source)
+async def source(message: Message, state: FSMContext) -> None:
+    try:
+        code = currency_code(message.text or "")
+    except ValueError:
+        await message.answer("Введите трёхбуквенный код валюты.")
+        return
+    await state.update_data(source=code)
+    await state.set_state(ConvertFlow.target)
+    await message.answer("Введите целевую валюту.")
+
+
+@router.message(ConvertFlow.target)
+async def target(message: Message, state: FSMContext) -> None:
+    try:
+        code = currency_code(message.text or "")
+    except ValueError:
+        await message.answer("Введите трёхбуквенный код валюты.")
+        return
+    await state.update_data(target=code)
+    await state.set_state(ConvertFlow.amount)
+    await message.answer("Введите сумму для конвертации.")
+
+
+@router.message(ConvertFlow.amount)
+async def amount(message: Message, state: FSMContext, converter, rate_provider) -> None:
+    try:
+        value = Decimal((message.text or "").replace(",", "."))
+        data = await state.get_data()
+        result = await converter.convert(value, data["source"], data["target"])
+        snapshot = await rate_provider.get_rates(converter.base)
+    except (InvalidOperation, ValueError, CurrencyError):
+        await message.answer("Сумма или валютные данные некорректны либо недоступны. Проверьте ввод.")
+        return
+    await state.update_data(amount=str(value))
+    await message.answer(
+        f"{money(value, data['source'])} = {money(result, data['target'])}\n"
+        f"Источник: настроенный поставщик\n"
+        f"Дата курса: {snapshot.as_of.isoformat() if snapshot.as_of else 'не указана'}",
+        reply_markup=actions())
+
+
+@router.callback_query(F.data.in_({"conv:swap", "conv:repeat"}))
+async def repeat(callback: CallbackQuery, state: FSMContext) -> None:
+    data = await state.get_data()
+    if not data.get("source") or not data.get("target"):
+        await callback.answer("Диалог устарел", show_alert=True)
+        return
+    if callback.data == "conv:swap":
+        await state.update_data(source=data["target"], target=data["source"])
+    await state.set_state(ConvertFlow.amount)
+    await callback.message.answer("Введите новую сумму.", reply_markup=controls())
+    await callback.answer()

@@ -1,0 +1,114 @@
+"""Проверки маршрутов через искусственные Telegram Update."""
+
+from datetime import datetime
+from decimal import Decimal
+from unittest.mock import patch
+
+import pytest
+from aiogram import Bot
+from aiogram.types import CallbackQuery, Chat, Message, Update, User
+
+from travel_finance_bot.api.currency import RateSnapshot, StaticRateProvider
+from travel_finance_bot.telegram import create_dispatcher
+from travel_finance_bot.db.connection import open_database
+from travel_finance_bot.middlewares.services import UnavailableRateProvider
+
+
+@pytest.mark.asyncio
+async def test_menu_conversion_and_unavailable_rates(tmp_path):
+    sent = []
+
+    async def fake_call(self, method, request_timeout=None):
+        sent.append(method)
+        return True
+
+    bot = Bot("123456:TEST_TOKEN")
+    provider = StaticRateProvider(RateSnapshot("USD", {"EUR": Decimal("0.8")}))
+    dispatcher = create_dispatcher(str(tmp_path / "bot.sqlite3"), provider)
+    user = User(id=17, is_bot=False, first_name="Тест")
+    chat = Chat(id=17, type="private")
+
+    async def send(text, number):
+        message = Message(message_id=number, date=datetime.now(), chat=chat, from_user=user, text=text)
+        await dispatcher.feed_update(bot, Update(update_id=number, message=message))
+
+    async def click(data, number):
+        message = Message(message_id=number, date=datetime.now(), chat=chat, from_user=user, text="Кнопка")
+        query = CallbackQuery(id=str(number), from_user=user, chat_instance="test", data=data, message=message)
+        await dispatcher.feed_update(bot, Update(update_id=number, callback_query=query))
+
+    with patch.object(Bot, "__call__", fake_call):
+        await send("/start", 1)
+        await send("/convert", 2)
+        await send("USD", 3)
+        await send("EUR", 4)
+        await send("10", 5)
+        await send("/cancel", 6)
+        await send("/rates", 7)
+        for middleware in dispatcher.update.middleware:
+            if hasattr(middleware, "provider"):
+                middleware.provider = UnavailableRateProvider()
+        await send("/rates", 8)
+        await send("/trips", 9)
+        await click("trip:new", 10)
+        for number, value in enumerate(("Тестовая поездка", "Франция", "2026-01-01",
+                                         "2026-01-03", "2", "100", "USD", "EUR"), 11):
+            await send(value, number)
+        await click("trip:confirm:yes", 20)
+        await click("trip:select:1", 21)
+        await send("/budget", 22)
+        await send("/expense", 23)
+        await click("expense:category:food", 24)
+        for number, value in enumerate(("5", "USD", "2026-01-02", "Обед", "-"), 25):
+            await send(value, number)
+        await click("op:confirm:yes", 31)
+        await click("op:confirm:yes", 32)
+        await send("/history", 33)
+        await send("Статистика", 34)
+        await click("op:edit:1", 35)
+        await click("expense:category:food", 36)
+        for number, value in enumerate(("7", "USD", "2026-01-02", "Ужин", "-"), 37):
+            await send(value, number)
+        await click("op:confirm:yes", 43)
+        await click("op:delete:1", 44)
+        await click("op:deleteok:1:yes", 45)
+        await click("op:deleteok:1:yes", 46)
+        await send("Пополнить бюджет", 47)
+        for number, value in enumerate(("10", "USD", "2026-01-02", "Резерв", "-"), 48):
+            await send(value, number)
+        await click("op:confirm:yes", 54)
+        await send("/history", 55)
+        await click("history:filter", 56)
+        await send("2026-01-01", 57)
+        await send("2026-01-03", 58)
+        await send("-", 59)
+        stranger = User(id=99, is_bot=False, first_name="Другой")
+        stranger_message = Message(message_id=60, date=datetime.now(), chat=Chat(id=99, type="private"),
+                                   from_user=stranger, text="Кнопка")
+        stranger_query = CallbackQuery(id="60", from_user=stranger, chat_instance="test",
+                                       data="trip:select:1", message=stranger_message)
+        await dispatcher.feed_update(bot, Update(update_id=60, callback_query=stranger_query))
+    texts = [getattr(item, "text", None) or "" for item in sent]
+    assert any("Выберите раздел" in text for text in texts)
+    assert any("8.00 EUR" in text for text in texts)
+    assert any("Ввод отменён" in text for text in texts)
+    assert any("EUR: 0.8" in text for text in texts)
+    assert any("недоступны" in text for text in texts)
+    assert any("Путешествие #1 сохранено" in text for text in texts)
+    assert any("Операция #1 сохранена" in text for text in texts)
+    assert any("Статистика поездки" in text for text in texts)
+    assert any("Расход удалён" in text for text in texts)
+    assert any("Пополнение" in text for text in texts)
+    assert any(getattr(item, "show_alert", False) for item in sent)
+    async with open_database(tmp_path / "bot.sqlite3") as db:
+        count = (await db.execute_fetchall("SELECT COUNT(*) FROM operations"))[0][0]
+        assert count == 1
+    await bot.session.close()
+
+
+def test_money_display():
+    from travel_finance_bot.presenters.finance import money, safe
+
+    assert money(Decimal("10.005"), "USD") == "10.00 USD"
+    assert money(Decimal("10000.51"), "JPY") == "10 001 JPY"
+    assert safe("<скрипт>") == "&lt;скрипт&gt;"

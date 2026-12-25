@@ -19,6 +19,7 @@ class FinanceSummary:
     usage_percent: Decimal
     by_category: Mapping[ExpenseCategory, Decimal]
     category_remaining: Mapping[ExpenseCategory, Decimal]
+    daily_budget: Decimal
     average_actual_daily: Decimal
     available_daily: Decimal
     overrun: Decimal
@@ -55,6 +56,7 @@ class FinanceService:
                 by_category=by_category,
                 category_remaining={category: limit - by_category[category]
                                     for category, limit in plan.allocations.items()},
+                daily_budget=plan.total / ((plan.end_date - plan.start_date).days + 1),
                 average_actual_daily=expenses / elapsed if elapsed else Decimal(0),
                 available_daily=balance / remaining_days if remaining_days else Decimal(0),
                 overrun=max(Decimal(0), -balance),

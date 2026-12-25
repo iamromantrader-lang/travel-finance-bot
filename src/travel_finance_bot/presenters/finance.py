@@ -1,0 +1,35 @@
+"""Безопасное форматирование сумм и финансовых показателей."""
+
+from decimal import Decimal, localcontext
+from html import escape
+
+from travel_finance_bot.services.budget.models import CATEGORY_LABELS
+from travel_finance_bot.services.converter import CURRENCY_MINOR_UNITS
+
+
+def money(amount: Decimal, currency: str) -> str:
+    units = CURRENCY_MINOR_UNITS.get(currency, 2)
+    with localcontext() as context:
+        context.prec = max(50, len(amount.as_tuple().digits) + 10)
+        rounded = amount.quantize(Decimal(1).scaleb(-units))
+    return f"{rounded:,.{units}f}".replace(",", " ") + f" {escape(currency)}"
+
+
+def safe(value: str) -> str:
+    return escape(value, quote=True)
+
+
+def summary_text(summary, currency: str) -> str:
+    lines = ["<b>Статистика поездки</b>",
+             f"Начальный бюджет: {money(summary.initial_budget, currency)}",
+             f"Пополнения: {money(summary.topups, currency)}",
+             f"Общие расходы: {money(summary.expenses, currency)}",
+             f"Остаток: {money(summary.balance, currency)}",
+             f"Использовано: {summary.usage_percent:.1f}%",
+             f"Дневной бюджет: {money(summary.daily_budget, currency)}",
+             f"Средний фактический расход: {money(summary.average_actual_daily, currency)}",
+             f"Доступный дневной бюджет: {money(summary.available_daily, currency)}",
+             f"Перерасход: {money(summary.overrun, currency)}"]
+    lines.extend(f"{safe(CATEGORY_LABELS[category])}: {money(value, currency)}"
+                 for category, value in summary.by_category.items() if value)
+    return "\n".join(lines)[:4000]
