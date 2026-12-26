@@ -73,3 +73,16 @@ class ConversionService:
                 return result.quantize(quantum)
         except InvalidOperation as exc:
             raise ValueError("Сумма превышает поддерживаемую точность") from exc
+
+    def cross_rate(self, source: str, target: str, snapshot) -> Decimal:
+        if snapshot.base != self.base:
+            raise CurrencyResponseError("Неожиданная базовая валюта")
+        source, target = currency_code(source), currency_code(target)
+        first = Decimal(1) if source == snapshot.base else snapshot.rates.get(source)
+        second = Decimal(1) if target == snapshot.base else snapshot.rates.get(target)
+        if any(not isinstance(rate, Decimal) or not rate.is_finite() or rate <= 0
+               for rate in (first, second)):
+            raise CurrencyResponseError("Валютный курс отсутствует или некорректен")
+        with localcontext() as context:
+            context.prec = 50
+            return second / first

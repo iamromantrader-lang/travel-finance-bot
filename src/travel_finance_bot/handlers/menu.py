@@ -5,7 +5,10 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
+from travel_finance_bot.handlers.operations import category_keyboard
 from travel_finance_bot.keyboards.menu import controls, main_menu
+from travel_finance_bot.presenters.dates import DATE_HINT
+from travel_finance_bot.states.dialogs import ConvertFlow, HistoryFlow, OperationFlow, TripFlow
 
 router = Router()
 
@@ -48,7 +51,44 @@ async def show_help(message: Message) -> None:
 
 @router.message(Command("cancel"))
 @router.message(F.text == "Отмена")
-@router.message(F.text == "Назад")
 async def cancel(message: Message, state: FSMContext) -> None:
     await state.clear()
     await message.answer("Ввод отменён. Главное меню.", reply_markup=main_menu())
+
+
+@router.message(F.text == "Назад")
+async def back(message: Message, state: FSMContext, trips) -> None:
+    groups = ((ConvertFlow.source, ConvertFlow.target, ConvertFlow.amount),
+              (TripFlow.name, TripFlow.country, TripFlow.start, TripFlow.end,
+               TripFlow.travelers, TripFlow.total, TripFlow.currency,
+               TripFlow.destination_currency, TripFlow.confirm),
+              (OperationFlow.category, OperationFlow.amount, OperationFlow.currency,
+               OperationFlow.operation_date, OperationFlow.description,
+               OperationFlow.manual_rate, OperationFlow.confirm),
+              (HistoryFlow.start, HistoryFlow.end, HistoryFlow.category))
+    current = await state.get_state()
+    for group in groups:
+        for index, step in enumerate(group):
+            if step.state == current and index > 0:
+                previous = group[index - 1]
+                await state.set_state(previous)
+                if previous == OperationFlow.category:
+                    await message.answer("Выберите категорию расхода.", reply_markup=category_keyboard())
+                elif previous in (OperationFlow.operation_date, TripFlow.start, TripFlow.end,
+                                  HistoryFlow.start, HistoryFlow.end):
+                    choices = ("Сегодня",) if previous == OperationFlow.operation_date else (
+                        ("Без ограничения",) if previous in (HistoryFlow.start, HistoryFlow.end) else ())
+                    await message.answer(f"Введите дату: {DATE_HINT}.", reply_markup=controls(*choices))
+                elif previous == OperationFlow.manual_rate:
+                    data = await state.get_data()
+                    plan = await trips.get(message.from_user.id, data["trip_id"])
+                    await message.answer(f"Курс: сколько {plan.currency} соответствует 1 {data['currency']}?",
+                                         reply_markup=controls("Использовать доступный курс", "Ввести курс вручную"))
+                elif previous == OperationFlow.description:
+                    await message.answer("Введите описание или нажмите Пропустить описание.",
+                                         reply_markup=controls("Пропустить описание"))
+                else:
+                    await message.answer("Вернулись к предыдущему шагу. Введите значение.",
+                                         reply_markup=controls())
+                return
+    await cancel(message, state)

@@ -10,7 +10,8 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from travel_finance_bot.keyboards.menu import confirmation, controls, main_menu, trip_actions
-from travel_finance_bot.presenters.finance import safe
+from travel_finance_bot.presenters.dates import DATE_HINT, format_date, parse_date
+from travel_finance_bot.presenters.finance import money, safe
 from travel_finance_bot.services.budget import BudgetPlan
 from travel_finance_bot.services.converter import currency_code
 from travel_finance_bot.states.dialogs import TripFlow
@@ -22,11 +23,20 @@ router = Router()
 @router.message(F.text == "✈️ Мои путешествия")
 async def list_trips(message: Message, trips) -> None:
     items = await trips.list(message.from_user.id)
+    active_id = await trips.active_id(message.from_user.id)
     await message.answer("Ваши путешествия:" if items else "Путешествий пока нет.",
                          reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
                              InlineKeyboardButton(text="Создать путешествие", callback_data="trip:new")]]))
     for trip_id, plan in items[:20]:
-        await message.answer(f"#{trip_id} {safe(plan.name)} ({safe(plan.destination_country)})",
+        duration = (plan.end_date - plan.start_date).days + 1
+        text = (f"<b>{safe(plan.name)}</b> {'(активное)' if trip_id == active_id else ''}\n"
+                f"Страна: {safe(plan.destination_country)}\n"
+                f"Даты: {format_date(plan.start_date)} - {format_date(plan.end_date)}\n"
+                f"Продолжительность: {duration} дн.\n"
+                f"Путешественников: {plan.travelers}\n"
+                f"Начальный бюджет: {money(plan.total, plan.currency)}\n"
+                f"Валюта назначения: {safe(plan.destination_currency)}")
+        await message.answer(text,
                              reply_markup=trip_actions(trip_id), parse_mode="HTML")
 
 
@@ -55,29 +65,29 @@ async def country(message: Message, state: FSMContext) -> None:
         return
     await state.update_data(country=message.text.strip())
     await state.set_state(TripFlow.start)
-    await message.answer("Дата начала в формате ГГГГ-ММ-ДД?")
+    await message.answer(f"Дата начала: {DATE_HINT}.")
 
 
 @router.message(TripFlow.start)
 async def start_date(message: Message, state: FSMContext) -> None:
     try:
-        value = date.fromisoformat(message.text or "")
+        value = parse_date(message.text or "")
     except ValueError:
-        await message.answer("Введите дату в формате ГГГГ-ММ-ДД.")
+        await message.answer(f"Введите дату: {DATE_HINT}.")
         return
     await state.update_data(start=value.isoformat())
     await state.set_state(TripFlow.end)
-    await message.answer("Дата окончания в формате ГГГГ-ММ-ДД?")
+    await message.answer(f"Дата окончания: {DATE_HINT}.")
 
 
 @router.message(TripFlow.end)
 async def end_date(message: Message, state: FSMContext) -> None:
     try:
-        value = date.fromisoformat(message.text or "")
+        value = parse_date(message.text or "")
         if value < date.fromisoformat((await state.get_data())["start"]):
             raise ValueError
     except ValueError:
-        await message.answer("Дата окончания должна быть не раньше начала. Повторите ввод.")
+        await message.answer(f"Дата окончания должна быть не раньше начала. Введите дату: {DATE_HINT}.")
         return
     await state.update_data(end=value.isoformat())
     await state.set_state(TripFlow.travelers)
@@ -111,13 +121,14 @@ async def total(message: Message, state: FSMContext) -> None:
         return
     await state.update_data(total=str(value))
     await state.set_state(TripFlow.currency)
-    await message.answer("Валюта бюджета, например USD?")
+    await message.answer("Валюта бюджета, например USD? Отправьте '-' для основной валюты.")
 
 
 @router.message(TripFlow.currency)
-async def currency(message: Message, state: FSMContext) -> None:
+async def currency(message: Message, state: FSMContext, trips) -> None:
     try:
-        value = currency_code(message.text or "")
+        preferred = await trips.preferred_currency(message.from_user.id)
+        value = currency_code(preferred or "USD") if message.text == "-" else currency_code(message.text or "")
     except ValueError:
         await message.answer("Введите трёхбуквенный код валюты.")
         return
@@ -136,7 +147,8 @@ async def destination_currency(message: Message, state: FSMContext) -> None:
     await state.update_data(destination_currency=value)
     await state.set_state(TripFlow.confirm)
     data = await state.get_data()
-    await message.answer(f"Создать поездку {safe(data['name'])} с бюджетом {safe(data['total'])} {data['currency']}?",
+    await message.answer(f"Сохранить поездку {safe(data['name'])} с бюджетом {money(Decimal(data['total']), data['currency'])}\n"
+                         f"Даты: {format_date(date.fromisoformat(data['start']))} - {format_date(date.fromisoformat(data['end']))}?",
                          reply_markup=confirmation("trip:confirm"), parse_mode="HTML")
 
 

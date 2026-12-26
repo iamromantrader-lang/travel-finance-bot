@@ -13,15 +13,19 @@ def main_menu() -> ReplyKeyboardMarkup:
                                resize_keyboard=True)
 
 
-def controls() -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="Назад"), KeyboardButton(text="Отмена")],
-                                         [KeyboardButton(text="Главное меню")]], resize_keyboard=True)
+def controls(*choices: str) -> ReplyKeyboardMarkup:
+    rows = [[KeyboardButton(text=choice)] for choice in choices]
+    rows.extend([[KeyboardButton(text="Назад"), KeyboardButton(text="Отмена")],
+                 [KeyboardButton(text="Главное меню")]])
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
 
-def confirmation(prefix: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="Подтвердить", callback_data=f"{prefix}:yes"),
-        InlineKeyboardButton(text="Отмена", callback_data=f"{prefix}:no")]])
+def confirmation(prefix: str, back: bool = False) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(text="Подтвердить", callback_data=f"{prefix}:yes")]]
+    if back:
+        rows.append([InlineKeyboardButton(text="Назад", callback_data=f"{prefix}:back")])
+    rows.append([InlineKeyboardButton(text="Отмена", callback_data=f"{prefix}:no")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def trip_actions(trip_id: int) -> InlineKeyboardMarkup:

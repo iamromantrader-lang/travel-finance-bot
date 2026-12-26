@@ -11,9 +11,12 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from travel_finance_bot.api.currency import CurrencyError
 from travel_finance_bot.keyboards.menu import confirmation, controls, main_menu
+from travel_finance_bot.presenters.dates import DATE_HINT, format_date, parse_date
 from travel_finance_bot.presenters.finance import money, safe
+from travel_finance_bot.presenters.operations import confirmation_text
 from travel_finance_bot.services.budget.models import CATEGORY_LABELS, ExpenseCategory
 from travel_finance_bot.services.converter import currency_code
+from travel_finance_bot.services.operations import QuoteExpiredError
 from travel_finance_bot.states.dialogs import OperationFlow
 
 router = Router()
@@ -32,12 +35,13 @@ async def start_operation(message: Message, state: FSMContext, trips, kind: str)
         return
     await state.clear()
     await state.update_data(kind=kind, trip_id=trip_id, request_id=uuid4().hex)
+    plan = await trips.get(message.from_user.id, trip_id)
     if kind == "expense":
         await state.set_state(OperationFlow.category)
         await message.answer("Выберите категорию расхода.", reply_markup=category_keyboard())
     else:
         await state.set_state(OperationFlow.amount)
-        await message.answer("Введите сумму пополнения.", reply_markup=controls())
+        await message.answer(f"Введите сумму пополнения. Валюта бюджета: {plan.currency}.", reply_markup=controls())
 
 
 @router.message(Command("expense"))
@@ -63,7 +67,10 @@ async def choose_category(callback: CallbackQuery, state: FSMContext) -> None:
         return
     await state.update_data(category=category.value)
     await state.set_state(OperationFlow.amount)
-    await callback.message.answer("Введите сумму расхода.", reply_markup=controls())
+    data = await state.get_data()
+    current = f" Текущая: {money(Decimal(data['amount']), data['currency'])}." if data.get("edit_id") else ""
+    await callback.message.answer(f"Введите сумму расхода.{current} При изменении отправьте '-' для прежней суммы.",
+                                  reply_markup=controls())
     await callback.answer()
 
 
@@ -72,7 +79,9 @@ async def amount(message: Message, state: FSMContext) -> None:
     try:
         if len(message.text or "") > 100:
             raise ValueError("Сумма слишком длинная")
-        value = Decimal((message.text or "").replace(",", "."))
+        data = await state.get_data()
+        raw = data.get("amount") if message.text == "-" and data.get("edit_id") else message.text
+        value = Decimal((raw or "").replace(",", "."))
         if not value.is_finite() or value < 0:
             raise ValueError
     except (InvalidOperation, ValueError):
@@ -80,67 +89,108 @@ async def amount(message: Message, state: FSMContext) -> None:
         return
     await state.update_data(amount=str(value))
     await state.set_state(OperationFlow.currency)
-    await message.answer("Валюта суммы, например USD?")
+    current = f" Текущая: {data['currency']}." if data.get("edit_id") else ""
+    await message.answer(f"Валюта суммы, например USD?{current} При изменении отправьте '-' для прежней валюты.")
 
 
 @router.message(OperationFlow.currency)
 async def currency(message: Message, state: FSMContext) -> None:
     try:
-        code = currency_code(message.text or "")
+        data = await state.get_data()
+        raw = data.get("currency") if message.text == "-" and data.get("edit_id") else message.text
+        code = currency_code(raw or "")
     except ValueError:
         await message.answer("Введите трёхбуквенный код валюты.")
         return
     await state.update_data(currency=code)
     await state.set_state(OperationFlow.operation_date)
-    await message.answer("Дата операции в формате ГГГГ-ММ-ДД?")
+    current = f" Текущая: {format_date(date.fromisoformat(data['operation_date']))}." if data.get("edit_id") else ""
+    await message.answer(f"Дата операции: {DATE_HINT}.{current} Можно нажать Сегодня или отправить '-' для прежней даты.",
+                         reply_markup=controls("Сегодня"))
 
 
 @router.message(OperationFlow.operation_date)
 async def operation_date(message: Message, state: FSMContext) -> None:
     try:
-        value = date.fromisoformat(message.text or "")
+        data = await state.get_data()
+        raw = data.get("operation_date") if message.text == "-" and data.get("edit_id") else message.text
+        value = date.today() if raw == "Сегодня" else parse_date(raw or "")
     except ValueError:
-        await message.answer("Введите дату в формате ГГГГ-ММ-ДД.")
+        await message.answer(f"Введите дату: {DATE_HINT}.")
         return
     await state.update_data(operation_date=value.isoformat())
     await state.set_state(OperationFlow.description)
-    await message.answer("Описание операции? Отправьте '-' для пустого описания.")
+    current = f" Текущее: {safe(data['description']) or 'не указано'}." if data.get("edit_id") else ""
+    await message.answer("Описание операции?" + current + " Нажмите Пропустить описание для пустого текста. "
+                         "При изменении отправьте '-' для прежнего описания.", parse_mode="HTML",
+                         reply_markup=controls("Пропустить описание"))
 
 
 @router.message(OperationFlow.description)
-async def description(message: Message, state: FSMContext) -> None:
-    await state.update_data(description="" if message.text == "-" else (message.text or "")[:500])
+async def description(message: Message, state: FSMContext, trips, operations) -> None:
+    data = await state.get_data()
+    if message.text == "-" and data.get("edit_id"):
+        value = data["description"]
+    else:
+        value = "" if message.text in ("-", "Пропустить описание") else (message.text or "")[:500]
+    await state.update_data(description=value)
+    plan = await trips.get(message.from_user.id, data["trip_id"])
+    if data["currency"] == plan.currency:
+        await prepare_confirmation(message, state, operations, trips, None)
+        return
     await state.set_state(OperationFlow.manual_rate)
-    await message.answer("Ручной курс к валюте бюджета? Отправьте '-' для доступного курса.")
+    await message.answer(
+        f"Курс: сколько {plan.currency} соответствует 1 {data['currency']}?\n"
+        "Выберите доступный курс или введите положительное число вручную. "
+        "Для прошлой или будущей операции доступный курс не является курсом на дату операции.",
+        reply_markup=controls("Использовать доступный курс", "Ввести курс вручную"))
+
+
+async def prepare_confirmation(message: Message, state: FSMContext, operations, trips,
+                               value: Decimal | None, user_id: int | None = None) -> None:
+    data = await state.get_data()
+    user_id = user_id or message.from_user.id
+    try:
+        quote = await operations.preview(user_id, data["trip_id"], Decimal(data["amount"]),
+                                         data["currency"], value, data.get("edit_id"))
+        plan = await trips.get(user_id, data["trip_id"])
+    except LookupError:
+        await state.clear()
+        await message.answer("Путешествие или расход недоступны. Выберите операцию заново.", reply_markup=main_menu())
+        return
+    except (CurrencyError, ValueError) as exc:
+        plan = await trips.get(user_id, data["trip_id"])
+        if data["currency"] == plan.currency:
+            await state.set_state(OperationFlow.amount)
+            await message.answer(f"Не удалось рассчитать сумму: {safe(str(exc))}. Повторите ввод суммы.",
+                                 reply_markup=controls(), parse_mode="HTML")
+        else:
+            await state.set_state(OperationFlow.manual_rate)
+            await message.answer(f"Курс недоступен: {safe(str(exc))}. Введите курс вручную или повторите выбор.",
+                                 reply_markup=controls("Использовать доступный курс", "Ввести курс вручную"),
+                                 parse_mode="HTML")
+        return
+    await state.update_data(manual_rate=str(value) if value is not None else None, quote=quote)
+    await state.set_state(OperationFlow.confirm)
+    await message.answer(confirmation_text(data, plan.name, quote),
+                         reply_markup=confirmation("op:confirm", back=True), parse_mode="HTML")
 
 
 @router.message(OperationFlow.manual_rate)
-async def manual_rate(message: Message, state: FSMContext, trips, rate_provider) -> None:
+async def manual_rate(message: Message, state: FSMContext, trips, operations) -> None:
+    if message.text == "Ввести курс вручную":
+        data = await state.get_data()
+        plan = await trips.get(message.from_user.id, data["trip_id"])
+        await message.answer(f"Введите курс: сколько {plan.currency} соответствует 1 {data['currency']}.")
+        return
     try:
-        value = None if message.text == "-" else Decimal((message.text or "").replace(",", "."))
+        value = None if message.text in ("-", "Использовать доступный курс") else Decimal((message.text or "").replace(",", "."))
         if value is not None and (not value.is_finite() or value <= 0):
             raise ValueError
     except (InvalidOperation, ValueError):
-        await message.answer("Введите положительный курс или '-'.")
+        await message.answer("Введите положительный курс или нажмите Использовать доступный курс.")
         return
-    data = await state.get_data()
-    plan = await trips.get(message.from_user.id, data["trip_id"])
-    warning = ""
-    if value is None and data["currency"] != plan.currency:
-        try:
-            snapshot = await rate_provider.get_rates("USD")
-        except CurrencyError:
-            await message.answer("Курс недоступен. Введите ручной курс или отмените ввод.")
-            return
-        if snapshot.stale:
-            stamp = snapshot.as_of or snapshot.retrieved_at
-            warning = f"\nВнимание: устаревший курс от {stamp.isoformat() if stamp else 'неизвестной даты'}."
-    await state.update_data(manual_rate=str(value) if value is not None else None)
-    await state.set_state(OperationFlow.confirm)
-    await message.answer(
-        f"Подтвердите операцию: {money(Decimal(data['amount']), data['currency'])}\n"
-        f"Курс к {plan.currency}: {value if value is not None else 'доступный курс'}\n"
-        f"Описание: {safe(data['description'])}{warning}", reply_markup=confirmation("op:confirm"), parse_mode="HTML")
+    await prepare_confirmation(message, state, operations, trips, value)
 
 
 @router.callback_query(F.data.startswith("op:confirm:"))
@@ -153,6 +203,21 @@ async def confirm_operation(callback: CallbackQuery, state: FSMContext, operatio
         await callback.message.answer("Операция отменена.", reply_markup=main_menu())
         await callback.answer()
         return
+    if callback.data.endswith(":back"):
+        plan = await trips.get(callback.from_user.id, (await state.get_data())["trip_id"])
+        if (await state.get_data())["currency"] == plan.currency:
+            await state.set_state(OperationFlow.description)
+            await callback.message.answer("Измените описание или отправьте '-' для прежнего.",
+                                          reply_markup=controls("Пропустить описание"))
+        else:
+            await state.set_state(OperationFlow.manual_rate)
+            await callback.message.answer("Выберите доступный курс или введите ручной курс.",
+                                          reply_markup=controls("Использовать доступный курс", "Ввести курс вручную"))
+        await callback.answer()
+        return
+    if callback.data != "op:confirm:yes":
+        await callback.answer("Подтверждение недоступно", show_alert=True)
+        return
     data = await state.get_data()
     try:
         if data.get("edit_id"):
@@ -160,56 +225,32 @@ async def confirm_operation(callback: CallbackQuery, state: FSMContext, operatio
                 callback.from_user.id, data["edit_id"], Decimal(data["amount"]),
                 date.fromisoformat(data["operation_date"]), data["description"],
                 ExpenseCategory(data["category"]), currency=data["currency"],
-                manual_rate=Decimal(data["manual_rate"]) if data["manual_rate"] else None)
+                manual_rate=Decimal(data["manual_rate"]) if data["manual_rate"] else None,
+                quote=data["quote"])
         else:
             record = await operations.add(
                 callback.from_user.id, data["trip_id"], data["kind"], Decimal(data["amount"]),
                 data["currency"], date.fromisoformat(data["operation_date"]), data["description"],
                 ExpenseCategory(data["category"]) if data.get("category") else None,
                 Decimal(data["manual_rate"]) if data["manual_rate"] else None,
-                request_id=data["request_id"])
+                request_id=data["request_id"], quote=data["quote"])
         summary = await finance.summarize(callback.from_user.id, record.trip_id)
         plan = await trips.get(callback.from_user.id, record.trip_id)
+    except QuoteExpiredError:
+        await callback.message.answer("Срок действия курса истёк. Показываю новый расчёт для подтверждения.")
+        await prepare_confirmation(callback.message, state, operations, trips,
+                                   Decimal(data["manual_rate"]) if data["manual_rate"] else None,
+                                   callback.from_user.id)
+        await callback.answer()
+        return
     except (ValueError, LookupError) as exc:
         await callback.message.answer(f"Операция не сохранена: {safe(str(exc))}", parse_mode="HTML")
         await callback.answer()
         return
     await state.clear()
-    warning = "\nВнимание: использован устаревший курс." if record.rate_source == "устаревший курс" else ""
+    warning = "\nВнимание: использован устаревший курс." if "устаревший курс" in record.rate_source else ""
     await callback.message.answer(f"Операция #{record.id} сохранена.\nОстаток: {money(summary.balance, plan.currency)}{warning}",
                                   reply_markup=main_menu())
-    await callback.answer()
-
-
-@router.callback_query(F.data.startswith("op:delete:"))
-async def ask_delete(callback: CallbackQuery, state: FSMContext, operations) -> None:
-    try:
-        operation_id = int(callback.data.rsplit(":", 1)[1])
-        record = await operations.repo.get(callback.from_user.id, operation_id)
-        if record is None or record.kind != "expense":
-            raise LookupError
-    except (ValueError, LookupError):
-        await callback.answer("Расход недоступен", show_alert=True)
-        return
-    await state.update_data(pending_delete=operation_id)
-    await callback.message.answer("Удалить расход?", reply_markup=confirmation(f"op:deleteok:{operation_id}"))
-    await callback.answer()
-
-
-@router.callback_query(F.data.startswith("op:deleteok:"))
-async def delete(callback: CallbackQuery, state: FSMContext, operations) -> None:
-    try:
-        _, _, raw_id, choice = callback.data.split(":")
-        pending = (await state.get_data()).get("pending_delete")
-        if pending != int(raw_id):
-            raise LookupError
-        await state.update_data(pending_delete=None)
-        if choice == "yes":
-            await operations.delete_expense(callback.from_user.id, int(raw_id))
-            await callback.message.answer("Расход удалён.")
-    except (ValueError, LookupError):
-        await callback.answer("Расход уже удалён или недоступен", show_alert=True)
-        return
     await callback.answer()
 
 
@@ -225,8 +266,11 @@ async def edit(callback: CallbackQuery, state: FSMContext, operations) -> None:
         return
     await state.clear()
     await state.update_data(edit_id=operation_id, trip_id=record.trip_id, kind="expense",
-                            request_id=uuid4().hex)
+                            request_id=uuid4().hex, category=record.category.value,
+                            amount=str(record.amount), currency=record.currency,
+                            operation_date=record.operation_date.isoformat(),
+                            description=record.description)
     await state.set_state(OperationFlow.category)
-    await callback.message.answer("Выберите категорию. Параметры расхода будут введены заново.",
+    await callback.message.answer(f"Текущая категория: {CATEGORY_LABELS[record.category]}. Выберите категорию.",
                                   reply_markup=category_keyboard())
     await callback.answer()

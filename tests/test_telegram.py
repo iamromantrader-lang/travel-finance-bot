@@ -54,7 +54,7 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         await send("/menu", 100)
         assert sent[-1].text == "<b>Travel Finance Bot</b>\nВыберите раздел."
         expected = (
-            "Курсы к USD", "Введите исходную валюту", "Путешествий пока нет",
+            "Базовая валюта: USD", "Введите исходную валюту", "Путешествий пока нет",
             "Выберите активное путешествие", "Сначала выберите активную поездку",
             "Сначала выберите активную поездку", "Сначала выберите активную поездку",
             "Выберите активное путешествие", "Основная валюта", "Выберите раздел в меню",
@@ -138,12 +138,12 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         await click("trip:archiveok:1:yes", 89)
     texts = [getattr(item, "text", None) or "" for item in sent]
     assert any("Выберите раздел" in text for text in texts)
-    assert any("8.00 EUR" in text for text in texts)
+    assert any("8,00 EUR" in text for text in texts)
     assert sum("Сумма или валютные данные некорректны" in text for text in texts) == 2
     other_state = await dispatcher.fsm.get_context(bot, chat_id=99, user_id=99).get_state()
     assert other_state == "ConvertFlow:source"
     assert any("Ввод отменён" in text for text in texts)
-    assert any("EUR: 0.8" in text for text in texts)
+    assert any("1 USD = 0,8 EUR" in text for text in texts)
     assert any("тестовый адаптер" in text for text in texts)
     assert any("недоступны" in text for text in texts)
     assert any("Путешествие #1 сохранено" in text for text in texts)
@@ -151,7 +151,7 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
     assert any("Статистика поездки" in text for text in texts)
     assert any("Расход удалён" in text for text in texts)
     assert any("Пополнение" in text for text in texts)
-    assert any("Бюджет обновлён" in text for text in texts)
+    assert any("Не распределено" in text for text in texts)
     assert any("Основная валюта: EUR" in text for text in texts)
     assert any("Архивирована" in text or "архивирована" in text for text in texts)
     assert any(getattr(item, "show_alert", False) for item in sent)
@@ -172,6 +172,6 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
 def test_money_display():
     from travel_finance_bot.presenters.finance import money, safe
 
-    assert money(Decimal("10.005"), "USD") == "10.00 USD"
+    assert money(Decimal("10.005"), "USD") == "10,00 USD"
     assert money(Decimal("10000.51"), "JPY") == "10 001 JPY"
     assert safe("<скрипт>") == "&lt;скрипт&gt;"

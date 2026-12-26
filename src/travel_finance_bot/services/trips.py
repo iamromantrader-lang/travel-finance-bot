@@ -37,6 +37,12 @@ class TripService:
     async def budget(self, user_id: int, trip_id: int):
         return await self.planner.summarize(await self.get(user_id, trip_id))
 
+    def distribution(self, plan: BudgetPlan):
+        return self.planner.distribution(plan)
+
+    def max_allocation(self, plan: BudgetPlan, field: str):
+        return self.planner.max_allocation(plan, field)
+
     async def update(self, user_id: int, trip_id: int, plan: BudgetPlan) -> None:
         validate_plan(plan)
         await self.db.execute("BEGIN IMMEDIATE")

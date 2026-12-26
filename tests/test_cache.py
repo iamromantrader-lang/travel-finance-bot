@@ -86,8 +86,10 @@ async def test_close_provider():
 
 @pytest.mark.asyncio
 async def test_stale_warning_to_user():
+    from types import SimpleNamespace
     from unittest.mock import AsyncMock
     from travel_finance_bot.handlers.currency import rates
+    from travel_finance_bot.services.converter import ConversionService
 
     clock = Clock()
     provider = Provider()
@@ -98,8 +100,10 @@ async def test_stale_warning_to_user():
 
     class Message:
         answer = AsyncMock()
+        from_user = SimpleNamespace(id=1)
 
-    await rates(Message(), cache)
+    trips = SimpleNamespace(preferred_currency=AsyncMock(return_value=None))
+    await rates(Message(), cache, ConversionService(cache, "USD"), trips)
     text = Message.answer.await_args.args[0]
     assert "устаревший курс" in text
-    assert "2026-01-01" in text
+    assert "01.01.2026" in text

@@ -9,7 +9,8 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from travel_finance_bot.api.currency import CurrencyError
 from travel_finance_bot.keyboards.menu import controls, main_menu
-from travel_finance_bot.presenters.finance import money
+from travel_finance_bot.presenters.dates import format_timestamp
+from travel_finance_bot.presenters.finance import format_rate, money
 from travel_finance_bot.services.converter import currency_code
 from travel_finance_bot.states.dialogs import ConvertFlow
 
@@ -24,12 +25,16 @@ def actions() -> InlineKeyboardMarkup:
 
 @router.message(Command("rates"))
 @router.message(F.text == "💱 Курсы валют")
-async def rates(message: Message, rate_provider) -> None:
+async def rates(message: Message, rate_provider, converter, trips) -> None:
     try:
         snapshot = await rate_provider.get_rates("USD")
-        lines = [f"Курсы к {snapshot.base}"]
-        lines.extend(f"{code}: {value}" for code, value in sorted(snapshot.rates.items()))
-        lines.append(f"Дата курса: {(snapshot.as_of or snapshot.retrieved_at).isoformat() if (snapshot.as_of or snapshot.retrieved_at) else 'не указана'}")
+        preferred = await trips.preferred_currency(message.from_user.id) or "USD"
+        lines = [f"Курсы валют. Базовая валюта: {preferred}"]
+        for code in sorted(set(snapshot.rates) | {snapshot.base}):
+            if code != preferred:
+                rate = converter.cross_rate(preferred, code, snapshot)
+                lines.append(f"1 {preferred} = {format_rate(rate)} {code}")
+        lines.append(f"Обновлено: {format_timestamp(snapshot.as_of or snapshot.retrieved_at)}")
         lines.append(f"Источник: {snapshot.source or 'не указан'}")
         if snapshot.stale:
             lines.append("Внимание: показан устаревший курс")
@@ -85,7 +90,7 @@ async def amount(message: Message, state: FSMContext, converter, rate_provider) 
     await message.answer(
         f"{money(value, data['source'])} = {money(result, data['target'])}\n"
         f"Источник: {snapshot.source or 'не указан'}\n"
-        f"Дата курса: {(snapshot.as_of or snapshot.retrieved_at).isoformat() if (snapshot.as_of or snapshot.retrieved_at) else 'не указана'}"
+        f"Обновлено: {format_timestamp(snapshot.as_of or snapshot.retrieved_at)}"
         + ("\nВнимание: использован устаревший курс" if snapshot.stale else ""),
         reply_markup=actions())
 

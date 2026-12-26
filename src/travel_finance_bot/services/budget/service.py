@@ -15,6 +15,16 @@ class BudgetPlanningService:
     def __init__(self, converter: CurrencyConverter):
         self.converter = converter
 
+    def distribution(self, plan: BudgetPlan) -> tuple[Decimal, Decimal]:
+        allocated = sum(plan.allocations.values(), Decimal(0))
+        return allocated, plan.total - allocated - plan.reserve
+
+    def max_allocation(self, plan: BudgetPlan, field: str) -> Decimal:
+        if field == "reserve":
+            return plan.total - sum(plan.allocations.values(), Decimal(0))
+        return plan.total - plan.reserve - sum(
+            (value for category, value in plan.allocations.items() if category.value != field), Decimal(0))
+
     async def summarize(self, plan: BudgetPlan) -> BudgetSummary:
         validate_plan(plan)
         days = (plan.end_date - plan.start_date).days + 1
