@@ -102,8 +102,10 @@ async def test_stale_warning_to_user():
         answer = AsyncMock()
         from_user = SimpleNamespace(id=1)
 
+    state = SimpleNamespace(clear=AsyncMock())
     trips = SimpleNamespace(preferred_currency=AsyncMock(return_value=None))
-    await rates(Message(), cache, ConversionService(cache, "USD"), trips)
+    await rates(Message(), state, cache, ConversionService(cache, "USD"), trips)
+    state.clear.assert_awaited_once()
     text = Message.answer.await_args.args[0]
     assert "устаревший курс" in text
     assert "01.01.2026" in text

@@ -156,8 +156,13 @@ async def test_rates_follow_preference_and_budget_shows_allocations(tmp_path):
             await send("/history", 43)
             assert any("Дата курса: не указана (ручной ввод)" in item.text
                        for item in sent if getattr(item, "text", None))
-            await click("history:filter", 44)
-            buttons = [button.text for item in sent if getattr(item, "reply_markup", None)
+            filter_data = next(button.callback_data for item in reversed(sent)
+                if getattr(item, "text", "").startswith("История операций. Страница")
+                for row in item.reply_markup.inline_keyboard for button in row
+                if button.text == "Фильтровать")
+            before = len(sent)
+            await click(filter_data, 44)
+            buttons = [button.text for item in sent[before:] if getattr(item, "reply_markup", None)
                        and getattr(item.reply_markup, "keyboard", None)
                        for row in item.reply_markup.keyboard for button in row]
             assert "Без ограничения" in buttons

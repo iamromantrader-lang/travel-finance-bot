@@ -111,7 +111,11 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
             await send(value, number)
         await click("op:confirm:yes", 54)
         await send("/history", 55)
-        await click("history:filter", 56)
+        filter_data = next(button.callback_data for item in reversed(sent)
+            if getattr(item, "text", "").startswith("История операций. Страница")
+            for row in item.reply_markup.inline_keyboard for button in row
+            if button.text == "Фильтровать")
+        await click(filter_data, 56)
         await send("2026-01-01", 57)
         await send("2026-01-03", 58)
         await send("-", 59)
@@ -167,6 +171,8 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
     await dispatcher.emit_shutdown()
     provider.aclose.assert_awaited_once()
     await bot.session.close()
+    for router in dispatcher.sub_routers:
+        router._parent_router = None
 
 
 def test_money_display():

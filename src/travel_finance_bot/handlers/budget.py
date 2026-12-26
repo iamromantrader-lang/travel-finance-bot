@@ -46,7 +46,8 @@ async def active_plan(user_id: int, trips):
 
 @router.message(Command("budget"))
 @router.message(F.text == "💰 Бюджет")
-async def show_budget(message: Message, trips) -> None:
+async def show_budget(message: Message, state: FSMContext, trips) -> None:
+    await state.clear()
     try:
         _, plan = await active_plan(message.from_user.id, trips)
         await message.answer(budget_text(plan, trips), reply_markup=budget_actions(), parse_mode="HTML")
@@ -103,11 +104,13 @@ async def update_budget(message: Message, state: FSMContext, trips) -> None:
         await message.answer(f"Не удалось изменить бюджет: {str(exc)}. Повторите ввод суммы.")
         return
     await state.clear()
+    await message.answer("Бюджет обновлён.", reply_markup=main_menu())
     await message.answer(budget_text(plan, trips), reply_markup=budget_actions(), parse_mode="HTML")
 
 
 @router.message(F.text == "📊 Статистика")
-async def show_statistics(message: Message, trips, finance) -> None:
+async def show_statistics(message: Message, state: FSMContext, trips, finance) -> None:
+    await state.clear()
     try:
         trip_id, plan = await active_plan(message.from_user.id, trips)
         result = await finance.summarize(message.from_user.id, trip_id)

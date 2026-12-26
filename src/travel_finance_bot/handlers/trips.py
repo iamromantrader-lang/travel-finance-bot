@@ -21,7 +21,8 @@ router = Router()
 
 @router.message(Command("trips"))
 @router.message(F.text == "✈️ Мои путешествия")
-async def list_trips(message: Message, trips) -> None:
+async def list_trips(message: Message, state: FSMContext, trips) -> None:
+    await state.clear()
     items = await trips.list(message.from_user.id)
     active_id = await trips.active_id(message.from_user.id)
     await message.answer("Ваши путешествия:" if items else "Путешествий пока нет.",

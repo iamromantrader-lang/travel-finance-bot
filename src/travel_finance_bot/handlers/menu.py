@@ -44,7 +44,8 @@ async def show_menu(message: Message, state: FSMContext) -> None:
 
 @router.message(Command("help"))
 @router.message(F.text == "❓ Помощь")
-async def show_help(message: Message) -> None:
+async def show_help(message: Message, state: FSMContext) -> None:
+    await state.clear()
     await message.answer("Выберите раздел в меню. Для выхода из ввода нажмите Отмена или /cancel.",
                          reply_markup=main_menu())
 
@@ -57,7 +58,7 @@ async def cancel(message: Message, state: FSMContext) -> None:
 
 
 @router.message(F.text == "Назад")
-async def back(message: Message, state: FSMContext, trips) -> None:
+async def back(message: Message, state: FSMContext, trips, operations) -> None:
     groups = ((ConvertFlow.source, ConvertFlow.target, ConvertFlow.amount),
               (TripFlow.name, TripFlow.country, TripFlow.start, TripFlow.end,
                TripFlow.travelers, TripFlow.total, TripFlow.currency,
@@ -67,13 +68,35 @@ async def back(message: Message, state: FSMContext, trips) -> None:
                OperationFlow.manual_rate, OperationFlow.confirm),
               (HistoryFlow.start, HistoryFlow.end, HistoryFlow.category))
     current = await state.get_state()
+    data = await state.get_data()
+    if current == HistoryFlow.start.state:
+        from travel_finance_bot.handlers.history import show
+
+        await state.set_state(None)
+        await show(message, message.from_user.id, state, trips, operations, restore_menu=True)
+        return
+    if current == OperationFlow.amount.state and data.get("kind") == "topup":
+        await cancel(message, state)
+        return
+    if current == OperationFlow.confirm.state and data.get("trip_id"):
+        try:
+            plan = await trips.get(message.from_user.id, data["trip_id"])
+        except LookupError:
+            await cancel(message, state)
+            return
+        if data.get("currency") == plan.currency:
+            await state.set_state(OperationFlow.description)
+            await message.answer("Введите описание или нажмите Пропустить описание.",
+                                 reply_markup=controls("Пропустить описание"))
+            return
     for group in groups:
         for index, step in enumerate(group):
             if step.state == current and index > 0:
                 previous = group[index - 1]
                 await state.set_state(previous)
                 if previous == OperationFlow.category:
-                    await message.answer("Выберите категорию расхода.", reply_markup=category_keyboard())
+                    await message.answer("Выберите категорию расхода.", reply_markup=controls())
+                    await message.answer("Категории расходов:", reply_markup=category_keyboard())
                 elif previous in (OperationFlow.operation_date, TripFlow.start, TripFlow.end,
                                   HistoryFlow.start, HistoryFlow.end):
                     choices = ("Сегодня",) if previous == OperationFlow.operation_date else (
@@ -81,7 +104,11 @@ async def back(message: Message, state: FSMContext, trips) -> None:
                     await message.answer(f"Введите дату: {DATE_HINT}.", reply_markup=controls(*choices))
                 elif previous == OperationFlow.manual_rate:
                     data = await state.get_data()
-                    plan = await trips.get(message.from_user.id, data["trip_id"])
+                    try:
+                        plan = await trips.get(message.from_user.id, data["trip_id"])
+                    except LookupError:
+                        await cancel(message, state)
+                        return
                     await message.answer(f"Курс: сколько {plan.currency} соответствует 1 {data['currency']}?",
                                          reply_markup=controls("Использовать доступный курс", "Ввести курс вручную"))
                 elif previous == OperationFlow.description:

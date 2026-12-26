@@ -25,7 +25,8 @@ def actions() -> InlineKeyboardMarkup:
 
 @router.message(Command("rates"))
 @router.message(F.text == "💱 Курсы валют")
-async def rates(message: Message, rate_provider, converter, trips) -> None:
+async def rates(message: Message, state: FSMContext, rate_provider, converter, trips) -> None:
+    await state.clear()
     try:
         snapshot = await rate_provider.get_rates("USD")
         preferred = await trips.preferred_currency(message.from_user.id) or "USD"
