@@ -9,7 +9,7 @@ from travel_finance_bot.api.exchangerate_host import ExchangeRateHostProvider
 from travel_finance_bot.api.reliability import RequestLimiter, ResilientRateProvider
 from travel_finance_bot.config import Settings
 from travel_finance_bot.diagnostics import handle_error
-from travel_finance_bot.handlers import budget, currency, history, menu, operation_delete, operations, trips
+from travel_finance_bot.handlers import budget, currency, history, menu, operation_currency, operation_delete, operations, trips
 from travel_finance_bot.middlewares.guard import UserGuardMiddleware
 from travel_finance_bot.middlewares.services import ServiceMiddleware
 
@@ -39,6 +39,7 @@ def create_dispatcher(database_path: str, provider=None, settings: Settings | No
     dispatcher.update.middleware(ServiceMiddleware(database_path, provider))
     dispatcher.errors.register(handle_error)
     for router in (menu.router, currency.router, trips.router, budget.router, operations.router,
+                   operation_currency.router,
                    operation_delete.router, history.router):
         dispatcher.include_router(router)
     return dispatcher

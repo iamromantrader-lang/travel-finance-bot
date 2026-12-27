@@ -10,6 +10,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from travel_finance_bot.api.currency import CurrencyError
+from travel_finance_bot.handlers.operation_currency import ask_amount, ask_operation_date
 from travel_finance_bot.keyboards.menu import confirmation, controls, main_menu
 from travel_finance_bot.presenters.dates import DATE_HINT, format_date, parse_date
 from travel_finance_bot.presenters.finance import money, safe
@@ -36,13 +37,15 @@ async def start_operation(message: Message, state: FSMContext, trips, kind: str)
     await state.clear()
     await state.update_data(kind=kind, trip_id=trip_id, request_id=uuid4().hex)
     plan = await trips.get(message.from_user.id, trip_id)
+    await state.update_data(currency=plan.currency)
     if kind == "expense":
         await state.set_state(OperationFlow.category)
         await message.answer("<b>🛒 Добавление расходов</b>\n\nВыберите категорию расхода.", reply_markup=controls(), parse_mode="HTML")
         await message.answer("Категории расходов:", reply_markup=category_keyboard())
     else:
         await state.set_state(OperationFlow.amount)
-        await message.answer(f"<b>💵 Пополнение бюджета</b>\n\nВведите сумму пополнения. Валюта бюджета: {plan.currency}.", reply_markup=controls(), parse_mode="HTML")
+        await message.answer("<b>💵 Пополнение бюджета</b>", parse_mode="HTML")
+        await ask_amount(message, state)
 
 
 @router.message(Command("expense"))
@@ -68,11 +71,7 @@ async def choose_category(callback: CallbackQuery, state: FSMContext) -> None:
         return
     await state.update_data(category=category.value)
     await state.set_state(OperationFlow.amount)
-    data = await state.get_data()
-    current = f" Текущая: {money(Decimal(data['amount']), data['currency'])}." if data.get("edit_id") else ""
-    hint = " Отправьте '-' для прежней суммы." if data.get("edit_id") else ""
-    await callback.message.answer(f"Введите сумму расхода.{current}{hint}",
-                                  reply_markup=controls())
+    await ask_amount(callback.message, state)
     await callback.answer()
 
 
@@ -90,27 +89,24 @@ async def amount(message: Message, state: FSMContext) -> None:
         await message.answer("Введите неотрицательную сумму.")
         return
     await state.update_data(amount=str(value))
-    await state.set_state(OperationFlow.currency)
-    current = f" Текущая: {data['currency']}." if data.get("edit_id") else ""
-    hint = " Отправьте '-' для прежней валюты." if data.get("edit_id") else ""
-    await message.answer(f"Валюта суммы, например USD?{current}{hint}")
+    await state.set_state(OperationFlow.operation_date)
+    await ask_operation_date(message, state)
 
 
 @router.message(OperationFlow.currency)
 async def currency(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    if not data.get("operation_manual_currency"):
+        await message.answer("Выберите валюту кнопкой.")
+        return
     try:
-        data = await state.get_data()
-        raw = data.get("currency") if message.text == "-" and data.get("edit_id") else message.text
-        code = currency_code(raw or "")
+        code = currency_code(message.text or "")
     except ValueError:
         await message.answer("Введите трёхбуквенный код валюты.")
         return
-    await state.update_data(currency=code)
-    await state.set_state(OperationFlow.operation_date)
-    current = f" Текущая: {format_date(date.fromisoformat(data['operation_date']))}." if data.get("edit_id") else ""
-    hint = " Отправьте '-' для прежней даты." if data.get("edit_id") else ""
-    await message.answer(f"📅 Дата операции: {DATE_HINT}.{current} Можно нажать Сегодня.{hint}",
-                         reply_markup=controls("Сегодня"))
+    await state.update_data(currency=code, operation_manual_currency=False)
+    await state.set_state(OperationFlow.amount)
+    await ask_amount(message, state)
 
 
 @router.message(OperationFlow.operation_date)
@@ -281,6 +277,7 @@ async def edit(callback: CallbackQuery, state: FSMContext, operations) -> None:
     await state.update_data(edit_id=operation_id, trip_id=record.trip_id, kind="expense",
                             request_id=uuid4().hex, category=record.category.value,
                             amount=str(record.amount), currency=record.currency,
+                            original_currency=record.currency,
                             operation_date=record.operation_date.isoformat(),
                             description=record.description)
     await state.set_state(OperationFlow.category)

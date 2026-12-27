@@ -43,7 +43,8 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
 
     with patch.object(Bot, "__call__", fake_call):
         await send("/start", 1)
-        welcome = sent[-1]
+        welcome = sent[-2]
+        assert sent[-1].text == "Выберите основную валюту бюджета:"
         assert welcome.text == WELCOME
         assert welcome.parse_mode == "HTML"
         assert "<b>👋 Добро пожаловать в Travel Finance Bot!</b>" in welcome.text
@@ -51,6 +52,7 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         assert "✈️ Планировать поездки и вести учёт расходов по каждой из них." in welcome.text
         assert [button.text for row in welcome.reply_markup.keyboard for button in row] == MENU_LABELS
         assert all(len(row) == 2 for row in welcome.reply_markup.keyboard)
+        await click("onboard:currency:USD", 90)
         await send("/menu", 100)
         assert sent[-1].text == "<b>Travel Finance Bot</b>\nВыберите раздел."
         expected = (
@@ -92,7 +94,7 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         await send("/budget", 22)
         await send("/expense", 23)
         await click("expense:category:food", 24)
-        for number, value in enumerate(("5", "USD", "2026-01-02", "Обед", "-"), 25):
+        for number, value in enumerate(("5", "2026-01-02", "Обед"), 25):
             await send(value, number)
         await click("op:confirm:yes", 31)
         await click("op:confirm:yes", 32)
@@ -100,14 +102,14 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         await send("📊 Статистика", 34)
         await click("op:edit:1", 35)
         await click("expense:category:food", 36)
-        for number, value in enumerate(("7", "USD", "2026-01-02", "Ужин", "-"), 37):
+        for number, value in enumerate(("7", "2026-01-02", "Ужин"), 37):
             await send(value, number)
         await click("op:confirm:yes", 43)
         await click("op:delete:1", 44)
         await click("op:deleteok:1:yes", 45)
         await click("op:deleteok:1:yes", 46)
         await send("💵 Пополнить бюджет", 47)
-        for number, value in enumerate(("10", "USD", "2026-01-02", "Резерв", "-"), 48):
+        for number, value in enumerate(("10", "2026-01-02", "Резерв"), 48):
             await send(value, number)
         await click("op:confirm:yes", 54)
         await send("/history", 55)

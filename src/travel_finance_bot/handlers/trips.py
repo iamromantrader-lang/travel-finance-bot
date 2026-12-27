@@ -110,7 +110,7 @@ async def travelers(message: Message, state: FSMContext) -> None:
 
 
 @router.message(TripFlow.total)
-async def total(message: Message, state: FSMContext) -> None:
+async def total(message: Message, state: FSMContext, trips) -> None:
     try:
         if len(message.text or "") > 100:
             raise ValueError("Сумма слишком длинная")
@@ -122,7 +122,8 @@ async def total(message: Message, state: FSMContext) -> None:
         return
     await state.update_data(total=str(value))
     await state.set_state(TripFlow.currency)
-    await message.answer("Валюта бюджета, например USD? Отправьте '-' для основной валюты.")
+    preferred = await trips.preferred_currency(message.from_user.id) or "USD"
+    await message.answer(f"Валюта бюджета (по умолчанию {preferred}). Отправьте '-' для выбора по умолчанию или введите другой код.")
 
 
 @router.message(TripFlow.currency)

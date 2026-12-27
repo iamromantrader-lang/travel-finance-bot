@@ -215,8 +215,7 @@ async def test_context_keyboards_and_unfinished_operations(tmp_path):
                 new_topup = await ui.send("💵 Пополнить бюджет")
                 assert "-" not in next(item.text for item in new_topup
                                        if getattr(item, "text", None))
-                await ui.send("3")
-                date_prompt = await ui.send("USD")
+                date_prompt = await ui.send("3")
                 assert "-" not in next(item.text for item in date_prompt
                                        if getattr(item, "text", None))
                 description_prompt = await ui.send("25.02.2027")

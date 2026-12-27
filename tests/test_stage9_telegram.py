@@ -98,7 +98,6 @@ async def test_rates_follow_preference_and_budget_shows_allocations(tmp_path):
             await send("/expense", 10)
             await click("expense:category:food", 11)
             await send("5", 12)
-            await send("USD", 13)
             await send("25.02.2027", 14)
             await send("Пропустить описание", 15)
             confirmation = next(item.text for item in reversed(sent)
@@ -116,7 +115,6 @@ async def test_rates_follow_preference_and_budget_shows_allocations(tmp_path):
             await click("op:confirm:yes", 20)
             await send("💵 Пополнить бюджет", 21)
             await send("3", 22)
-            await send("USD", 23)
             await send("25.02.2027", 24)
             await send("Пропустить описание", 25)
             assert await dispatcher.fsm.get_context(bot, chat_id=1, user_id=1).get_state() == "OperationFlow:confirm"
@@ -128,8 +126,9 @@ async def test_rates_follow_preference_and_budget_shows_allocations(tmp_path):
             context = dispatcher.fsm.get_context(bot, chat_id=1, user_id=1)
             assert await context.get_state() == "OperationFlow:category"
             await click("expense:category:food", 32)
+            await click("operation:currency:open", 33)
+            await click("operation:currency:EUR", 34)
             await send("10", 33)
-            await send("EUR", 34)
             await send("25.02.2027", 35)
             await send("Пропустить описание", 36)
             await send("Использовать доступный курс", 37)

@@ -40,6 +40,10 @@ class SettingsFlow(StatesGroup):
     currency = State()
 
 
+class OnboardingFlow(StatesGroup):
+    currency = State()
+
+
 class HistoryFlow(StatesGroup):
     start = State()
     end = State()
