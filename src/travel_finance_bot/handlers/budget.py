@@ -18,7 +18,7 @@ router = Router()
 
 
 def budget_actions() -> InlineKeyboardMarkup:
-    rows = [[InlineKeyboardButton(text="Изменить резерв", callback_data="budget:reserve")]]
+    rows = [[InlineKeyboardButton(text="✏️ Изменить резерв", callback_data="budget:reserve")]]
     rows.extend([[InlineKeyboardButton(text=label, callback_data=f"budget:category:{category.value}")]
                  for category, label in CATEGORY_LABELS.items()])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -26,14 +26,14 @@ def budget_actions() -> InlineKeyboardMarkup:
 
 def budget_text(plan, trips) -> str:
     allocated, unallocated = trips.distribution(plan)
-    lines = ["<b>Бюджет путешествия</b>", f"Путешествие: {safe(plan.name)}",
-             f"Общий бюджет: {money(plan.total, plan.currency)}",
-             f"Резерв: {money(plan.reserve, plan.currency)}", "", "Распределение:"]
+    lines = ["<b>💰 Бюджет путешествия</b>", "", f"Путешествие: {safe(plan.name)}",
+             f"Общий бюджет: <b>{money(plan.total, plan.currency)}</b>",
+             f"Резерв: {money(plan.reserve, plan.currency)}", "", "<b>Распределение</b>:"]
     lines.extend(f"{label}: {money(plan.allocations.get(category, Decimal(0)), plan.currency)}"
                  for category, label in CATEGORY_LABELS.items())
     lines.extend(["", f"Распределено по категориям: {money(allocated, plan.currency)}",
                   f"Резерв: {money(plan.reserve, plan.currency)}",
-                  f"Не распределено: {money(unallocated, plan.currency)}"])
+                  f"Не распределено: <b>{money(unallocated, plan.currency)}</b>"])
     return "\n".join(lines)
 
 
@@ -91,7 +91,7 @@ async def update_budget(message: Message, state: FSMContext, trips) -> None:
         field = (await state.get_data())["budget_field"]
         maximum = trips.max_allocation(plan, field)
         if amount > maximum:
-            await message.answer(f"Распределения и резерв превысят общий бюджет. Максимум: {money(maximum, plan.currency)}. Повторите ввод.")
+            await message.answer(f"⚠️ Распределения и резерв превысят общий бюджет. Максимум: {money(maximum, plan.currency)}. Повторите ввод.")
             return
         if field == "reserve":
             plan = replace(plan, reserve=amount)
@@ -101,10 +101,10 @@ async def update_budget(message: Message, state: FSMContext, trips) -> None:
             plan = replace(plan, allocations=allocations)
         await trips.update(message.from_user.id, trip_id, plan)
     except (InvalidOperation, ValueError, LookupError) as exc:
-        await message.answer(f"Не удалось изменить бюджет: {str(exc)}. Повторите ввод суммы.")
+        await message.answer(f"❌ Не удалось изменить бюджет: {str(exc)}. Повторите ввод суммы.")
         return
     await state.clear()
-    await message.answer("Бюджет обновлён.", reply_markup=main_menu())
+    await message.answer("✅ Бюджет обновлён.", reply_markup=main_menu())
     await message.answer(budget_text(plan, trips), reply_markup=budget_actions(), parse_mode="HTML")
 
 
@@ -125,8 +125,8 @@ async def settings(message: Message, state: FSMContext, trips) -> None:
     await state.clear()
     current = await trips.preferred_currency(message.from_user.id)
     await state.set_state(SettingsFlow.currency)
-    await message.answer(f"Основная валюта: {current or 'не задана'}. Введите новый трёхбуквенный код.",
-                         reply_markup=controls())
+    await message.answer(f"<b>⚙️ Настройки</b>\n\nОсновная валюта: {current or 'не задана'}. Введите новый трёхбуквенный код.",
+                         reply_markup=controls(), parse_mode="HTML")
 
 
 @router.message(SettingsFlow.currency)
@@ -138,4 +138,4 @@ async def set_currency(message: Message, state: FSMContext, trips) -> None:
         await message.answer("Введите трёхбуквенный код валюты.")
         return
     await state.clear()
-    await message.answer(f"Основная валюта: {code}.", reply_markup=main_menu())
+    await message.answer(f"✅ Основная валюта: {code}.", reply_markup=main_menu())

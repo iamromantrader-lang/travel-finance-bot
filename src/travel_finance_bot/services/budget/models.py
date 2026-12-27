@@ -19,14 +19,14 @@ class ExpenseCategory(StrEnum):
 
 
 CATEGORY_LABELS = {
-    ExpenseCategory.TRANSPORT: "Перелёт и транспорт",
-    ExpenseCategory.ACCOMMODATION: "Проживание",
-    ExpenseCategory.FOOD: "Питание",
-    ExpenseCategory.ENTERTAINMENT: "Развлечения и экскурсии",
-    ExpenseCategory.SHOPPING: "Покупки",
-    ExpenseCategory.INSURANCE: "Страховка",
-    ExpenseCategory.COMMUNICATION: "Связь и интернет",
-    ExpenseCategory.OTHER: "Прочее",
+    ExpenseCategory.TRANSPORT: "✈️ Перелёт и транспорт",
+    ExpenseCategory.ACCOMMODATION: "🏨 Проживание",
+    ExpenseCategory.FOOD: "🍽️ Питание",
+    ExpenseCategory.ENTERTAINMENT: "🎡 Развлечения",
+    ExpenseCategory.SHOPPING: "🛍️ Покупки",
+    ExpenseCategory.INSURANCE: "🛡️ Страхование",
+    ExpenseCategory.COMMUNICATION: "📱 Связь",
+    ExpenseCategory.OTHER: "📦 Прочее",
 }
 
 

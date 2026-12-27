@@ -21,7 +21,7 @@ async def ask_delete(callback: CallbackQuery, state: FSMContext, operations) -> 
         await callback.answer("Расход недоступен", show_alert=True)
         return
     await state.update_data(pending_delete=operation_id)
-    await callback.message.answer("Удалить расход?", reply_markup=confirmation(f"op:deleteok:{operation_id}"))
+    await callback.message.answer("🗑️ Удалить расход?", reply_markup=confirmation(f"op:deleteok:{operation_id}"))
     await callback.answer()
 
 
@@ -35,7 +35,7 @@ async def delete(callback: CallbackQuery, state: FSMContext, operations) -> None
         await state.update_data(pending_delete=None)
         if choice == "yes":
             await operations.delete_expense(callback.from_user.id, int(raw_id))
-            await callback.message.answer("Расход удалён.")
+            await callback.message.answer("✅ Расход удалён.")
     except (ValueError, LookupError):
         await callback.answer("Расход уже удалён или недоступен", show_alert=True)
         return

@@ -13,11 +13,11 @@ from travel_finance_bot.states.dialogs import ConvertFlow, HistoryFlow, Operatio
 router = Router()
 
 WELCOME = (
-    "<b>🌍 Добро пожаловать в Travel Finance Bot!</b>\n\n"
+    "<b>👋 Добро пожаловать в Travel Finance Bot!</b>\n\n"
     "Я твой персональный финансовый помощник для путешествий.\n\n"
     "<b>Что я умею:</b>\n\n"
     "💱 Показывать актуальные курсы валют.\n"
-    "💵 Конвертировать валюты.\n"
+    "🔄 Конвертировать валюты.\n"
     "✈️ Планировать поездки и вести учёт расходов по каждой из них.\n"
     "💰 Планировать бюджет поездки.\n"
     "🛒 Учитывать расходы и пополнения.\n"
@@ -43,21 +43,21 @@ async def show_menu(message: Message, state: FSMContext) -> None:
 
 
 @router.message(Command("help"))
-@router.message(F.text == "❓ Помощь")
+@router.message(F.text == "ℹ️ Помощь")
 async def show_help(message: Message, state: FSMContext) -> None:
     await state.clear()
-    await message.answer("Выберите раздел в меню. Для выхода из ввода нажмите Отмена или /cancel.",
-                         reply_markup=main_menu())
+    await message.answer("<b>ℹ️ Помощь</b>\n\nВыберите раздел в меню. Для выхода из ввода нажмите 🚫 Отмена или /cancel.",
+                         reply_markup=main_menu(), parse_mode="HTML")
 
 
 @router.message(Command("cancel"))
-@router.message(F.text == "Отмена")
+@router.message(F.text == "🚫 Отмена")
 async def cancel(message: Message, state: FSMContext) -> None:
     await state.clear()
-    await message.answer("Ввод отменён. Главное меню.", reply_markup=main_menu())
+    await message.answer("🚫 Ввод отменён. Главное меню.", reply_markup=main_menu())
 
 
-@router.message(F.text == "Назад")
+@router.message(F.text == "🔙 Назад")
 async def back(message: Message, state: FSMContext, trips, operations) -> None:
     groups = ((ConvertFlow.source, ConvertFlow.target, ConvertFlow.amount),
               (TripFlow.name, TripFlow.country, TripFlow.start, TripFlow.end,

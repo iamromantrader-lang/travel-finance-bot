@@ -38,11 +38,11 @@ async def start_operation(message: Message, state: FSMContext, trips, kind: str)
     plan = await trips.get(message.from_user.id, trip_id)
     if kind == "expense":
         await state.set_state(OperationFlow.category)
-        await message.answer("Выберите категорию расхода.", reply_markup=controls())
+        await message.answer("<b>🛒 Добавление расходов</b>\n\nВыберите категорию расхода.", reply_markup=controls(), parse_mode="HTML")
         await message.answer("Категории расходов:", reply_markup=category_keyboard())
     else:
         await state.set_state(OperationFlow.amount)
-        await message.answer(f"Введите сумму пополнения. Валюта бюджета: {plan.currency}.", reply_markup=controls())
+        await message.answer(f"<b>💵 Пополнение бюджета</b>\n\nВведите сумму пополнения. Валюта бюджета: {plan.currency}.", reply_markup=controls(), parse_mode="HTML")
 
 
 @router.message(Command("expense"))
@@ -51,7 +51,7 @@ async def start_expense(message: Message, state: FSMContext, trips) -> None:
     await start_operation(message, state, trips, "expense")
 
 
-@router.message(F.text == "➕ Пополнить бюджет")
+@router.message(F.text == "💵 Пополнить бюджет")
 async def start_topup(message: Message, state: FSMContext, trips) -> None:
     await start_operation(message, state, trips, "topup")
 
@@ -109,7 +109,7 @@ async def currency(message: Message, state: FSMContext) -> None:
     await state.set_state(OperationFlow.operation_date)
     current = f" Текущая: {format_date(date.fromisoformat(data['operation_date']))}." if data.get("edit_id") else ""
     hint = " Отправьте '-' для прежней даты." if data.get("edit_id") else ""
-    await message.answer(f"Дата операции: {DATE_HINT}.{current} Можно нажать Сегодня.{hint}",
+    await message.answer(f"📅 Дата операции: {DATE_HINT}.{current} Можно нажать Сегодня.{hint}",
                          reply_markup=controls("Сегодня"))
 
 
@@ -206,7 +206,7 @@ async def confirm_operation(callback: CallbackQuery, state: FSMContext, operatio
         return
     if callback.data.endswith(":no"):
         await state.clear()
-        await callback.message.answer("Операция отменена.", reply_markup=main_menu())
+        await callback.message.answer("🚫 Операция отменена.", reply_markup=main_menu())
         await callback.answer()
         return
     if callback.data.endswith(":back"):
@@ -257,13 +257,13 @@ async def confirm_operation(callback: CallbackQuery, state: FSMContext, operatio
         await callback.answer()
         return
     except (ValueError, LookupError) as exc:
-        await callback.message.answer(f"Операция не сохранена: {safe(str(exc))}", parse_mode="HTML")
+        await callback.message.answer(f"❌ Операция не сохранена: {safe(str(exc))}", parse_mode="HTML")
         await callback.answer()
         return
     await state.clear()
-    warning = "\nВнимание: использован устаревший курс." if "устаревший курс" in record.rate_source else ""
-    await callback.message.answer(f"Операция #{record.id} сохранена.\nОстаток: {money(summary.balance, plan.currency)}{warning}",
-                                  reply_markup=main_menu())
+    warning = "\n⚠️ Использован устаревший курс." if "устаревший курс" in record.rate_source else ""
+    await callback.message.answer(f"✅ Операция #{record.id} сохранена.\nОстаток: <b>{money(summary.balance, plan.currency)}</b>{warning}",
+                                  reply_markup=main_menu(), parse_mode="HTML")
     await callback.answer()
 
 
@@ -284,7 +284,7 @@ async def edit(callback: CallbackQuery, state: FSMContext, operations) -> None:
                             operation_date=record.operation_date.isoformat(),
                             description=record.description)
     await state.set_state(OperationFlow.category)
-    await callback.message.answer(f"Текущая категория: {CATEGORY_LABELS[record.category]}. Выберите категорию.",
+    await callback.message.answer(f"✏️ Текущая категория: {CATEGORY_LABELS[record.category]}. Выберите категорию.",
                                   reply_markup=controls())
     await callback.message.answer("Категории расходов:", reply_markup=category_keyboard())
     await callback.answer()

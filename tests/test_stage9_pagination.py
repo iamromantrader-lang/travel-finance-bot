@@ -59,8 +59,8 @@ class Ui:
 
 def header(items):
     return next(item for item in items if getattr(item, "text", "")
-                and (item.text.startswith("История операций. Страница")
-                     or item.text.startswith("Операций нет")))
+                and (item.text.startswith("<b>📋 История операций</b>\nСтраница")
+                     or item.text.startswith("<b>📋 История операций</b>\n\nОпераций нет")))
 
 
 def button(item, label):
@@ -69,8 +69,8 @@ def button(item, label):
 
 
 def record_ids(items):
-    return [int(item.text.split()[0][1:]) for item in items
-            if getattr(item, "text", "") and item.text.startswith("#")]
+    return [int(item.text.split()[0][4:]) for item in items
+            if getattr(item, "text", "") and item.text.startswith("<b>#")]
 
 
 def reply_labels(items):
@@ -104,7 +104,7 @@ async def test_history_page_boundaries_and_navigation(tmp_path):
                     first = await ui.send("/history")
                     first_header = header(first)
                     assert len(record_ids(first)) == min(count, 5)
-                    assert button(first_header, "Назад") is None
+                    assert button(first_header, "🔙 Назад") is None
                     assert (button(first_header, "Далее") is not None) == (pages > 1)
                     if pages == 0:
                         assert "Операций нет" in first_header.text
@@ -117,12 +117,12 @@ async def test_history_page_boundaries_and_navigation(tmp_path):
                         next_items = await ui.click(next_data)
                         current_header = header(next_items)
                         assert f"Страница {page_number}" in current_header.text
-                        assert button(current_header, "Назад") is not None
+                        assert button(current_header, "🔙 Назад") is not None
                         seen.extend(record_ids(next_items))
                     assert button(current_header, "Далее") is None
                     assert len(seen) == len(set(seen)) == count
                     if pages > 1:
-                        previous = await ui.click(button(current_header, "Назад"))
+                        previous = await ui.click(button(current_header, "🔙 Назад"))
                         assert f"Страница {pages - 1}" in header(previous).text
         finally:
             await ui.close()
@@ -150,13 +150,13 @@ async def test_filtered_page_changes_and_stale_callbacks(tmp_path):
                 await ui.click(button(initial, "Фильтровать"))
                 blocked = await ui.click(button(initial, "Далее"))
                 assert any(getattr(item, "show_alert", False) for item in blocked)
-                assert not any("История операций. Страница" in item.text for item in blocked
+                assert not any("<b>📋 История операций</b>\nСтраница" in item.text for item in blocked
                                if getattr(item, "text", None))
                 await ui.send("01.02.2027")
                 category_items = await ui.send("06.02.2027")
                 category_message = next(item for item in category_items
                     if getattr(getattr(item, "reply_markup", None), "inline_keyboard", None))
-                filtered = header(await ui.click(button(category_message, "Питание")))
+                filtered = header(await ui.click(button(category_message, "🍽️ Питание")))
                 assert "Питание" in filtered.text
                 assert "01.02.2027" in filtered.text
                 assert "06.02.2027" in filtered.text
@@ -203,7 +203,7 @@ async def test_context_keyboards_and_unfinished_operations(tmp_path):
                 amount_prompt = await ui.click("expense:category:food")
                 assert "-" not in next(item.text for item in amount_prompt
                                        if getattr(item, "text", None))
-                back = await ui.send("Назад")
+                back = await ui.send("🔙 Назад")
                 assert await context.get_state() == "OperationFlow:category"
                 assert any(getattr(getattr(item, "reply_markup", None), "inline_keyboard", None)
                            for item in back)
@@ -212,7 +212,7 @@ async def test_context_keyboards_and_unfinished_operations(tmp_path):
                 assert "💱 Курсы валют" in reply_labels(menu)
                 assert "Без ограничения" not in reply_labels(menu)
 
-                new_topup = await ui.send("➕ Пополнить бюджет")
+                new_topup = await ui.send("💵 Пополнить бюджет")
                 assert "-" not in next(item.text for item in new_topup
                                        if getattr(item, "text", None))
                 await ui.send("3")
@@ -225,7 +225,7 @@ async def test_context_keyboards_and_unfinished_operations(tmp_path):
                 description = await ui.send("Пропустить описание")
                 assert await context.get_state() == "OperationFlow:confirm"
                 assert "Без ограничения" not in reply_labels(description)
-                cancelled = await ui.send("Отмена")
+                cancelled = await ui.send("🚫 Отмена")
                 assert await context.get_state() is None
                 assert "💱 Курсы валют" in reply_labels(cancelled)
                 assert await operations.history(1, trip_id) == []

@@ -46,7 +46,7 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         welcome = sent[-1]
         assert welcome.text == WELCOME
         assert welcome.parse_mode == "HTML"
-        assert "<b>🌍 Добро пожаловать в Travel Finance Bot!</b>" in welcome.text
+        assert "<b>👋 Добро пожаловать в Travel Finance Bot!</b>" in welcome.text
         assert "<b>Что я умею:</b>" in welcome.text
         assert "✈️ Планировать поездки и вести учёт расходов по каждой из них." in welcome.text
         assert [button.text for row in welcome.reply_markup.keyboard for button in row] == MENU_LABELS
@@ -54,7 +54,7 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         await send("/menu", 100)
         assert sent[-1].text == "<b>Travel Finance Bot</b>\nВыберите раздел."
         expected = (
-            "Базовая валюта: USD", "Введите исходную валюту", "Путешествий пока нет",
+            "Базовая валюта: <b>USD</b>", "Введите исходную валюту", "Путешествий пока нет",
             "Выберите активное путешествие", "Сначала выберите активную поездку",
             "Сначала выберите активную поездку", "Сначала выберите активную поездку",
             "Выберите активное путешествие", "Основная валюта", "Выберите раздел в меню",
@@ -106,13 +106,13 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         await click("op:delete:1", 44)
         await click("op:deleteok:1:yes", 45)
         await click("op:deleteok:1:yes", 46)
-        await send("➕ Пополнить бюджет", 47)
+        await send("💵 Пополнить бюджет", 47)
         for number, value in enumerate(("10", "USD", "2026-01-02", "Резерв", "-"), 48):
             await send(value, number)
         await click("op:confirm:yes", 54)
         await send("/history", 55)
         filter_data = next(button.callback_data for item in reversed(sent)
-            if getattr(item, "text", "").startswith("История операций. Страница")
+            if getattr(item, "text", "").startswith("<b>📋 История операций</b>\nСтраница")
             for row in item.reply_markup.inline_keyboard for button in row
             if button.text == "Фильтровать")
         await click(filter_data, 56)

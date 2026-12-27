@@ -34,13 +34,13 @@ def safe(value: str) -> str:
 
 
 def summary_text(summary, currency: str) -> str:
-    lines = ["<b>Статистика поездки</b>",
+    lines = ["<b>📊 Статистика поездки</b>", "",
              f"Начальный бюджет: {money(summary.initial_budget, currency)}",
              f"Пополнения: {money(summary.topups, currency)}",
-             f"Всего доступно: {money(summary.initial_budget + summary.topups, currency)}",
+             f"Всего доступно: <b>{money(summary.initial_budget + summary.topups, currency)}</b>",
              "",
              f"Общие расходы: {money(summary.expenses, currency)}",
-             f"Остаток: {money(summary.balance, currency)}",
+             f"Остаток: <b>{money(summary.balance, currency)}</b>",
              f"Использовано: {summary.usage_percent:.1f}%" if summary.usage_percent is not None
              else "Использовано: не определяется",
              "",
@@ -51,7 +51,7 @@ def summary_text(summary, currency: str) -> str:
              "Средний фактический расход: все операции, делённые на прошедшие дни поездки.",
              "Будущие операции включены в общие расходы.",
              "",
-             "Расходы по категориям:"]
+             "<b>Расходы по категориям</b>:"]
     lines.extend(f"{safe(CATEGORY_LABELS[category])}: {money(value, currency)}"
                  for category, value in summary.by_category.items() if value)
-    return "\n".join(lines)[:4000]
+    return "\n".join(lines)

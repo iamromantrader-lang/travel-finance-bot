@@ -10,7 +10,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from travel_finance_bot.api.currency import CurrencyError
 from travel_finance_bot.keyboards.menu import controls, main_menu
 from travel_finance_bot.presenters.dates import format_timestamp
-from travel_finance_bot.presenters.finance import format_rate, money
+from travel_finance_bot.presenters.finance import format_rate, money, safe
 from travel_finance_bot.services.converter import currency_code
 from travel_finance_bot.states.dialogs import ConvertFlow
 
@@ -30,26 +30,27 @@ async def rates(message: Message, state: FSMContext, rate_provider, converter, t
     try:
         snapshot = await rate_provider.get_rates("USD")
         preferred = await trips.preferred_currency(message.from_user.id) or "USD"
-        lines = [f"Курсы валют. Базовая валюта: {preferred}"]
+        lines = ["<b>💱 Курсы валют</b>", f"Базовая валюта: <b>{preferred}</b>", ""]
         for code in sorted(set(snapshot.rates) | {snapshot.base}):
             if code != preferred:
                 rate = converter.cross_rate(preferred, code, snapshot)
                 lines.append(f"1 {preferred} = {format_rate(rate)} {code}")
+        lines.append("")
         lines.append(f"Обновлено: {format_timestamp(snapshot.as_of or snapshot.retrieved_at)}")
-        lines.append(f"Источник: {snapshot.source or 'не указан'}")
+        lines.append(f"Источник: {safe((snapshot.source or 'не указан')[:200])}")
         if snapshot.stale:
-            lines.append("Внимание: показан устаревший курс")
-        await message.answer("\n".join(lines)[:4000], reply_markup=main_menu())
+            lines.append("⚠️ Показан устаревший курс")
+        await message.answer("\n".join(lines), reply_markup=main_menu(), parse_mode="HTML")
     except CurrencyError:
-        await message.answer("Валютные данные сейчас недоступны.", reply_markup=main_menu())
+        await message.answer("❌ Валютные данные сейчас недоступны.", reply_markup=main_menu())
 
 
 @router.message(Command("convert"))
-@router.message(F.text == "💵 Конвертер валют")
+@router.message(F.text == "🔄 Конвертер валют")
 async def start_convert(message: Message, state: FSMContext) -> None:
     await state.clear()
     await state.set_state(ConvertFlow.source)
-    await message.answer("Введите исходную валюту, например USD.", reply_markup=controls())
+    await message.answer("<b>🔄 Конвертер валют</b>\n\nВведите исходную валюту, например USD.", reply_markup=controls(), parse_mode="HTML")
 
 
 @router.message(ConvertFlow.source)
@@ -85,15 +86,15 @@ async def amount(message: Message, state: FSMContext, converter, rate_provider) 
         data = await state.get_data()
         result, snapshot = await converter.convert_with_snapshot(value, data["source"], data["target"])
     except (InvalidOperation, ValueError, CurrencyError):
-        await message.answer("Сумма или валютные данные некорректны либо недоступны. Проверьте ввод.")
+        await message.answer("❌ Сумма или валютные данные некорректны либо недоступны. Проверьте ввод.")
         return
     await state.update_data(amount=str(value))
     await message.answer(
-        f"{money(value, data['source'])} = {money(result, data['target'])}\n"
-        f"Источник: {snapshot.source or 'не указан'}\n"
+        f"<b>🔄 Конвертер валют</b>\n\n<b>{money(value, data['source'])} = {money(result, data['target'])}</b>\n\n"
+        f"Источник: {safe((snapshot.source or 'не указан')[:200])}\n"
         f"Обновлено: {format_timestamp(snapshot.as_of or snapshot.retrieved_at)}"
-        + ("\nВнимание: использован устаревший курс" if snapshot.stale else ""),
-        reply_markup=actions())
+        + ("\n⚠️ Использован устаревший курс" if snapshot.stale else ""),
+        reply_markup=actions(), parse_mode="HTML")
 
 
 @router.callback_query(F.data.in_({"conv:swap", "conv:repeat"}))

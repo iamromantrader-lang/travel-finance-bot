@@ -21,7 +21,7 @@ PAGE_SIZE = 5
 def history_controls(page: int, total: int, token: str) -> InlineKeyboardMarkup:
     buttons = []
     if page > 0:
-        buttons.append(InlineKeyboardButton(text="Назад", callback_data=f"history:page:{page - 1}:{token}"))
+        buttons.append(InlineKeyboardButton(text="🔙 Назад", callback_data=f"history:page:{page - 1}:{token}"))
     if (page + 1) * PAGE_SIZE < total:
         buttons.append(InlineKeyboardButton(text="Далее", callback_data=f"history:page:{page + 1}:{token}"))
     rows = [buttons] if buttons else []
@@ -60,14 +60,14 @@ async def show(message: Message, user_id: int, state: FSMContext, trips, operati
                f" - {format_date(date.fromisoformat(data['history_end'])) if data.get('history_end') else 'без ограничения'}\n"
                f"Категория: {category_name}")
     if restore_menu:
-        await message.answer("История операций открыта.", reply_markup=main_menu())
-    await message.answer((f"История операций. Страница {page + 1}.\n" if selected else "Операций нет.\n") + filters,
-                         reply_markup=history_controls(page, len(records), token))
+        await message.answer("📋 История операций открыта.", reply_markup=main_menu())
+    await message.answer((f"<b>📋 История операций</b>\nСтраница {page + 1}.\n\n" if selected else "<b>📋 История операций</b>\n\nОпераций нет.\n") + filters,
+                         reply_markup=history_controls(page, len(records), token), parse_mode="HTML")
     for item in selected:
         label = CATEGORY_LABELS[item.category] if item.category else "Пополнение"
         await message.answer(
-            f"#{item.id} {safe(label)}\nДата операции: {format_date(item.operation_date)}\n"
-            f"{money(item.amount, item.currency)} → {money(item.budget_amount, plan.currency)}\n"
+            f"<b>#{item.id} {safe(label)}</b>\nДата операции: {format_date(item.operation_date)}\n\n"
+            f"<b>{money(item.amount, item.currency)} → {money(item.budget_amount, plan.currency)}</b>\n"
             f"Курс: 1 {item.currency} = {format_rate(item.rate)} {plan.currency}\n"
             f"Источник курса: {safe(item.rate_source)}\n"
             f"Дата курса: {format_date(item.rate_date) if item.rate_date else 'не указана (ручной ввод)' if item.rate_source == 'ручной' else 'не указана'}\n"
@@ -108,7 +108,7 @@ async def filter_start(callback: CallbackQuery, state: FSMContext, trips) -> Non
         await callback.answer("Кнопка устарела", show_alert=True)
         return
     await state.set_state(HistoryFlow.start)
-    await callback.message.answer(f"Дата начала: {DATE_HINT}. Нажмите Без ограничения для пропуска.",
+    await callback.message.answer(f"📅 Дата начала: {DATE_HINT}. Нажмите Без ограничения для пропуска.",
                                   reply_markup=controls("Без ограничения"))
     await callback.answer()
 
@@ -122,7 +122,7 @@ async def start_date(message: Message, state: FSMContext) -> None:
         return
     await state.update_data(history_start=value)
     await state.set_state(HistoryFlow.end)
-    await message.answer(f"Дата окончания: {DATE_HINT}. Нажмите Без ограничения для пропуска.",
+    await message.answer(f"📅 Дата окончания: {DATE_HINT}. Нажмите Без ограничения для пропуска.",
                          reply_markup=controls("Без ограничения"))
 
 

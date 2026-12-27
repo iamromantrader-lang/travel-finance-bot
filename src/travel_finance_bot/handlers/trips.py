@@ -25,9 +25,9 @@ async def list_trips(message: Message, state: FSMContext, trips) -> None:
     await state.clear()
     items = await trips.list(message.from_user.id)
     active_id = await trips.active_id(message.from_user.id)
-    await message.answer("Ваши путешествия:" if items else "Путешествий пока нет.",
+    await message.answer("<b>✈️ Мои путешествия</b>" if items else "<b>✈️ Мои путешествия</b>\n\nПутешествий пока нет.",
                          reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                             InlineKeyboardButton(text="Создать путешествие", callback_data="trip:new")]]))
+                             InlineKeyboardButton(text="Создать путешествие", callback_data="trip:new")]]), parse_mode="HTML")
     for trip_id, plan in items[:20]:
         duration = (plan.end_date - plan.start_date).days + 1
         text = (f"<b>{safe(plan.name)}</b> {'(активное)' if trip_id == active_id else ''}\n"
@@ -35,7 +35,7 @@ async def list_trips(message: Message, state: FSMContext, trips) -> None:
                 f"Даты: {format_date(plan.start_date)} - {format_date(plan.end_date)}\n"
                 f"Продолжительность: {duration} дн.\n"
                 f"Путешественников: {plan.travelers}\n"
-                f"Начальный бюджет: {money(plan.total, plan.currency)}\n"
+                f"Начальный бюджет: <b>{money(plan.total, plan.currency)}</b>\n"
                 f"Валюта назначения: {safe(plan.destination_currency)}")
         await message.answer(text,
                              reply_markup=trip_actions(trip_id), parse_mode="HTML")
@@ -66,7 +66,7 @@ async def country(message: Message, state: FSMContext) -> None:
         return
     await state.update_data(country=message.text.strip())
     await state.set_state(TripFlow.start)
-    await message.answer(f"Дата начала: {DATE_HINT}.")
+    await message.answer(f"📅 Дата начала: {DATE_HINT}.")
 
 
 @router.message(TripFlow.start)
@@ -78,7 +78,7 @@ async def start_date(message: Message, state: FSMContext) -> None:
         return
     await state.update_data(start=value.isoformat())
     await state.set_state(TripFlow.end)
-    await message.answer(f"Дата окончания: {DATE_HINT}.")
+    await message.answer(f"📅 Дата окончания: {DATE_HINT}.")
 
 
 @router.message(TripFlow.end)
@@ -160,7 +160,7 @@ async def confirm_trip(callback: CallbackQuery, state: FSMContext, trips) -> Non
         return
     if callback.data.endswith(":no"):
         await state.clear()
-        await callback.message.answer("Создание отменено.", reply_markup=main_menu())
+        await callback.message.answer("🚫 Создание отменено.", reply_markup=main_menu())
         await callback.answer()
         return
     data = await state.get_data()
@@ -180,7 +180,7 @@ async def confirm_trip(callback: CallbackQuery, state: FSMContext, trips) -> Non
         await callback.answer()
         return
     await state.clear()
-    await callback.message.answer(f"Путешествие #{trip_id} сохранено.", reply_markup=main_menu())
+    await callback.message.answer(f"✅ Путешествие #{trip_id} сохранено.", reply_markup=main_menu())
     await callback.answer()
 
 
@@ -192,7 +192,7 @@ async def select_trip(callback: CallbackQuery, trips) -> None:
     except (ValueError, LookupError):
         await callback.answer("Поездка недоступна", show_alert=True)
         return
-    await callback.message.answer("Активная поездка выбрана.")
+    await callback.message.answer("✅ Активная поездка выбрана.")
     await callback.answer()
 
 
@@ -205,7 +205,7 @@ async def ask_archive(callback: CallbackQuery, state: FSMContext, trips) -> None
         await callback.answer("Поездка недоступна", show_alert=True)
         return
     await state.update_data(pending_archive=trip_id)
-    await callback.message.answer("Архивировать поездку? История сохранится.",
+    await callback.message.answer("🗑️ Архивировать поездку? История сохранится.",
                                   reply_markup=confirmation(f"trip:archiveok:{trip_id}"))
     await callback.answer()
 
@@ -220,7 +220,7 @@ async def archive_trip(callback: CallbackQuery, state: FSMContext, trips) -> Non
         await state.update_data(pending_archive=None)
         if choice == "yes":
             await trips.archive(callback.from_user.id, int(raw_id))
-            await callback.message.answer("Поездка архивирована.")
+            await callback.message.answer("✅ Поездка архивирована.")
     except (ValueError, LookupError):
         await callback.answer("Поездка недоступна", show_alert=True)
         return

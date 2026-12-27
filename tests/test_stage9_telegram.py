@@ -114,17 +114,17 @@ async def test_rates_follow_preference_and_budget_shows_allocations(tmp_path):
             assert await dispatcher.fsm.get_context(bot, chat_id=1, user_id=1).get_state() == "OperationFlow:confirm"
             await click("op:confirm:yes", 19)
             await click("op:confirm:yes", 20)
-            await send("➕ Пополнить бюджет", 21)
+            await send("💵 Пополнить бюджет", 21)
             await send("3", 22)
             await send("USD", 23)
             await send("25.02.2027", 24)
             await send("Пропустить описание", 25)
             assert await dispatcher.fsm.get_context(bot, chat_id=1, user_id=1).get_state() == "OperationFlow:confirm"
-            await send("Отмена", 26)
+            await send("🚫 Отмена", 26)
             assert await dispatcher.fsm.get_context(bot, chat_id=1, user_id=1).get_state() is None
             await send("/expense", 29)
             await click("expense:category:food", 30)
-            await send("Назад", 31)
+            await send("🔙 Назад", 31)
             context = dispatcher.fsm.get_context(bot, chat_id=1, user_id=1)
             assert await context.get_state() == "OperationFlow:category"
             await click("expense:category:food", 32)
@@ -157,7 +157,7 @@ async def test_rates_follow_preference_and_budget_shows_allocations(tmp_path):
             assert any("Дата курса: не указана (ручной ввод)" in item.text
                        for item in sent if getattr(item, "text", None))
             filter_data = next(button.callback_data for item in reversed(sent)
-                if getattr(item, "text", "").startswith("История операций. Страница")
+                if getattr(item, "text", "").startswith("<b>📋 История операций</b>\nСтраница")
                 for row in item.reply_markup.inline_keyboard for button in row
                 if button.text == "Фильтровать")
             before = len(sent)
