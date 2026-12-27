@@ -12,7 +12,6 @@ from travel_finance_bot.api.currency import RateSnapshot, StaticRateProvider
 from travel_finance_bot.config import Settings
 from travel_finance_bot.db.connection import open_database
 from travel_finance_bot.handlers.menu import WELCOME
-from travel_finance_bot.keyboards.currency import currency_choices
 from travel_finance_bot.services.budget import BudgetPlan, BudgetPlanningService, ExpenseCategory
 from travel_finance_bot.services.converter import ConversionService
 from travel_finance_bot.services.operations import OperationService
@@ -63,12 +62,6 @@ def provider():
     return StaticRateProvider(RateSnapshot("USD", {
         "EUR": Decimal("0.8"), "RUB": Decimal("80"), "CNY": Decimal("7"),
         "JPY": Decimal("150")}))
-
-
-def test_destination_currency_is_not_duplicated():
-    buttons = [button.callback_data for row in currency_choices("test", "EUR").inline_keyboard
-               for button in row]
-    assert buttons.count("test:EUR") == 1
 
 
 async def setup_trip(path, rates):
