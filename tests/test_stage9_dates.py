@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 
 from travel_finance_bot.presenters.dates import format_date, format_timestamp, parse_date
-from travel_finance_bot.presenters.finance import format_rate, money
+from travel_finance_bot.presenters.finance import format_percent, format_rate, money
 
 
 @pytest.mark.parametrize("value,expected", [
@@ -32,10 +32,25 @@ def test_money_uses_currency_precision_and_russian_separator():
     assert money(Decimal("1200.51"), "JPY") == "1 201 JPY"
 
 
-def test_rate_display_preserves_small_values_and_trims_zeroes():
-    assert format_rate(Decimal("0.0000123456789000")) == "0,000012346"
-    assert format_rate(Decimal("90.000000")) == "90"
-    assert format_rate(Decimal("0.00000000000000000001")) != "0"
+@pytest.mark.parametrize("value,expected", [
+    ("82.001150", "82,00"), ("1.07258391", "1,07"),
+    ("1234.5", "1 234,50"), ("0.01219567", "0,0122"),
+    ("0.000123456", "0,000123"), ("0.0000123456789000", "0,0000123"),
+    ("0.9999", "1,00"), ("0.00000000000000000001", "1E-20"),
+])
+def test_rate_display_uses_adaptive_precision(value, expected):
+    assert format_rate(Decimal(value)) == expected
+
+
+@pytest.mark.parametrize("value", ["0", "-0.1", "NaN", "Infinity"])
+def test_rate_display_rejects_nonpositive_or_nonfinite_values(value):
+    with pytest.raises(ValueError):
+        format_rate(Decimal(value))
+
+
+def test_percent_uses_one_decimal_and_russian_separator():
+    assert format_percent(Decimal("11.093")) == "11,1%"
+    assert format_percent(Decimal("1234.56")) == "1 234,6%"
 
 
 def test_timestamp_declares_timezone():

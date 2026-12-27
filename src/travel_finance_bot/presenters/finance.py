@@ -19,14 +19,20 @@ def money(amount: Decimal, currency: str) -> str:
 def format_rate(rate: Decimal) -> str:
     if not rate.is_finite() or rate <= 0:
         raise ValueError("Некорректный валютный курс")
-    if rate.adjusted() < -12 or rate.adjusted() > 20:
-        mantissa, exponent = format(rate.normalize(), ".5E").split("E")
+    if rate.adjusted() < -12:
+        mantissa, exponent = format(rate, ".2E").split("E")
         return f"{mantissa.rstrip('0').rstrip('.').replace('.', ',')}E{int(exponent)}"
     with localcontext() as context:
         context.prec = max(50, len(rate.as_tuple().digits) + 10)
-        places = max(4, -rate.adjusted() + 4)
+        places = 2 if rate >= 1 else 2 - rate.adjusted()
         rounded = rate.quantize(Decimal(1).scaleb(-places))
-    return format(rounded.normalize(), "f").replace(".", ",")
+    if rounded >= 1:
+        return f"{rounded:,.2f}".replace(",", " ").replace(".", ",")
+    return format(rounded, "f").rstrip("0").rstrip(".").replace(".", ",")
+
+
+def format_percent(value: Decimal) -> str:
+    return f"{value:,.1f}".replace(",", " ").replace(".", ",") + "%"
 
 
 def safe(value: str) -> str:
@@ -41,7 +47,7 @@ def summary_text(summary, currency: str) -> str:
              "",
              f"Общие расходы: {money(summary.expenses, currency)}",
              f"Остаток: <b>{money(summary.balance, currency)}</b>",
-             f"Использовано: {summary.usage_percent:.1f}%" if summary.usage_percent is not None
+             f"Использовано: {format_percent(summary.usage_percent)}" if summary.usage_percent is not None
              else "Использовано: не определяется",
              "",
              f"Начальный дневной бюджет: {money(summary.daily_budget, currency)}",
