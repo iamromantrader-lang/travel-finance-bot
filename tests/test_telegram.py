@@ -132,7 +132,7 @@ async def test_menu_conversion_and_unavailable_rates(tmp_path):
         await click("budget:category:food", 72)
         await send("20", 73)
         await send("/settings", 74)
-        await send("EUR", 75)
+        await click("settings:currency:EUR", 75)
         await send("/help", 76)
         await click("trip:edit:1", 77)
         for number, value in enumerate(("Изменённая поездка", "Франция", "2026-01-01",

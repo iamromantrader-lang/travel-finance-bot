@@ -9,9 +9,9 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from travel_finance_bot.keyboards.menu import controls, main_menu
+from travel_finance_bot.keyboards.currency import currency_choices
 from travel_finance_bot.presenters.finance import money, safe, summary_text
 from travel_finance_bot.services.budget.models import CATEGORY_LABELS, ExpenseCategory
-from travel_finance_bot.services.converter import currency_code
 from travel_finance_bot.states.dialogs import BudgetFlow, SettingsFlow
 
 router = Router()
@@ -125,17 +125,5 @@ async def settings(message: Message, state: FSMContext, trips) -> None:
     await state.clear()
     current = await trips.preferred_currency(message.from_user.id)
     await state.set_state(SettingsFlow.currency)
-    await message.answer(f"<b>⚙️ Настройки</b>\n\nОсновная валюта: {current or 'не задана'}. Введите новый трёхбуквенный код.",
-                         reply_markup=controls(), parse_mode="HTML")
-
-
-@router.message(SettingsFlow.currency)
-async def set_currency(message: Message, state: FSMContext, trips) -> None:
-    try:
-        code = currency_code(message.text or "")
-        await trips.set_preferred_currency(message.from_user.id, code)
-    except ValueError:
-        await message.answer("Введите трёхбуквенный код валюты.")
-        return
-    await state.clear()
-    await message.answer(f"✅ Основная валюта: {code}.", reply_markup=main_menu())
+    await message.answer(f"<b>⚙️ Настройки</b>\n\nОсновная валюта: {current or 'не задана'}. Выберите валюту:",
+                         reply_markup=currency_choices("settings:currency", current=current), parse_mode="HTML")

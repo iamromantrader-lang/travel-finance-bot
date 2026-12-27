@@ -68,7 +68,7 @@ async def test_rates_follow_preference_and_budget_shows_allocations(tmp_path):
             assert "2026-12-26T" not in rub.text
 
             await send("/settings", 2)
-            await send("EUR", 3)
+            await click("settings:currency:EUR", 3)
             eur = await send("/rates", 4)
             assert "EUR" in eur.text
             assert "RUB" in eur.text

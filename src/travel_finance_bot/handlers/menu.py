@@ -11,7 +11,7 @@ from travel_finance_bot.keyboards.currency import COMMON_CURRENCIES, currency_ch
 from travel_finance_bot.keyboards.menu import controls, main_menu
 from travel_finance_bot.presenters.dates import DATE_HINT
 from travel_finance_bot.services.converter import currency_code
-from travel_finance_bot.states.dialogs import ConvertFlow, HistoryFlow, OnboardingFlow, OperationFlow, TripFlow
+from travel_finance_bot.states.dialogs import ConvertFlow, HistoryFlow, OnboardingFlow, OperationFlow, SettingsFlow, TripFlow
 
 router = Router()
 
@@ -36,28 +36,31 @@ WELCOME = (
 async def show_welcome(message: Message, state: FSMContext, trips) -> None:
     await state.clear()
     await message.answer(WELCOME, reply_markup=main_menu(), parse_mode="HTML")
-    user_id = message.from_user.id
-    if await trips.preferred_currency(user_id) is None and not await trips.list(user_id, include_archived=True):
-        await state.set_state(OnboardingFlow.currency)
-        await message.answer("Выберите основную валюту бюджета:",
-                             reply_markup=currency_choices("onboard:currency"))
+    current = await trips.preferred_currency(message.from_user.id)
+    await state.set_state(OnboardingFlow.currency)
+    await message.answer("Выберите основную валюту бюджета:",
+                         reply_markup=currency_choices("onboard:currency", current=current))
 
 
 @router.callback_query(F.data.startswith("onboard:currency:"))
-async def choose_initial_currency(callback: CallbackQuery, state: FSMContext, trips) -> None:
-    if await state.get_state() != OnboardingFlow.currency.state:
+@router.callback_query(F.data.startswith("settings:currency:"))
+async def choose_preferred_currency(callback: CallbackQuery, state: FSMContext, trips) -> None:
+    prefix = callback.data.rsplit(":", 1)[0]
+    expected = OnboardingFlow.currency if prefix == "onboard:currency" else SettingsFlow.currency
+    if await state.get_state() != expected.state:
         await callback.answer("Выбор уже завершён", show_alert=True)
         return
     choice = callback.data.rsplit(":", 1)[1]
     if choice == "other":
-        await state.update_data(onboarding_manual=True)
+        await state.update_data(preferred_manual=True)
         await callback.message.answer("Введите трёхбуквенный код валюты.", reply_markup=controls())
     else:
-        if choice not in {code for _, code in COMMON_CURRENCIES}:
-            await callback.answer("Валюта недоступна", show_alert=True)
-            return
+        if choice == "keep":
+            choice = await trips.preferred_currency(callback.from_user.id)
+        elif choice not in {code for _, code in COMMON_CURRENCIES}:
+            choice = None
         try:
-            code = currency_code(choice)
+            code = currency_code(choice or "")
         except ValueError:
             await callback.answer("Валюта недоступна", show_alert=True)
             return
@@ -161,9 +164,13 @@ async def back(message: Message, state: FSMContext, trips, operations) -> None:
 
 
 @router.message(OnboardingFlow.currency)
-async def enter_initial_currency(message: Message, state: FSMContext, trips) -> None:
-    if not (await state.get_data()).get("onboarding_manual"):
-        await message.answer("Выберите валюту кнопкой.", reply_markup=currency_choices("onboard:currency"))
+@router.message(SettingsFlow.currency)
+async def enter_preferred_currency(message: Message, state: FSMContext, trips) -> None:
+    prefix = "onboard:currency" if await state.get_state() == OnboardingFlow.currency.state else "settings:currency"
+    if not (await state.get_data()).get("preferred_manual"):
+        current = await trips.preferred_currency(message.from_user.id)
+        await message.answer("Выберите валюту кнопкой.",
+                             reply_markup=currency_choices(prefix, current=current))
         return
     try:
         code = currency_code(message.text or "")

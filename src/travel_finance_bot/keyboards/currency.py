@@ -11,7 +11,8 @@ COMMON_CURRENCIES = (
 )
 
 
-def currency_choices(prefix: str, destination: str | None = None) -> InlineKeyboardMarkup:
+def currency_choices(prefix: str, destination: str | None = None,
+                     current: str | None = None) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton(text=label, callback_data=f"{prefix}:{code}")
              for label, code in COMMON_CURRENCIES[index:index + 2]]
             for index in (0, 2)]
@@ -19,6 +20,9 @@ def currency_choices(prefix: str, destination: str | None = None) -> InlineKeybo
         rows.append([InlineKeyboardButton(text=f"Валюта назначения ({destination})",
                                         callback_data=f"{prefix}:{destination}")])
     rows.append([InlineKeyboardButton(text="🌍 Другая валюта", callback_data=f"{prefix}:other")])
+    if current:
+        rows.append([InlineKeyboardButton(text=f"✅ Оставить текущую ({current})",
+                                        callback_data=f"{prefix}:keep")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

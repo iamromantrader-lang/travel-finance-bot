@@ -13,7 +13,7 @@ from travel_finance_bot.config import Settings
 from travel_finance_bot.db.connection import open_database
 from travel_finance_bot.handlers.menu import WELCOME
 from travel_finance_bot.keyboards.currency import currency_choices
-from travel_finance_bot.services.budget import BudgetPlan, BudgetPlanningService
+from travel_finance_bot.services.budget import BudgetPlan, BudgetPlanningService, ExpenseCategory
 from travel_finance_bot.services.converter import ConversionService
 from travel_finance_bot.services.operations import OperationService
 from travel_finance_bot.services.trips import TripService
@@ -113,13 +113,19 @@ async def test_first_start_manual_currency_restart_and_existing_data(tmp_path):
     ui = BotUi(path, rates)
     try:
         with patch.object(Bot, "__call__", ui.call):
-            assert [item.text for item in await ui.send("/start")] == [WELCOME]
+            again = await ui.send("/start")
+            assert [item.text for item in again] == [WELCOME, "Выберите основную валюту бюджета:"]
+            assert again[-1].reply_markup.inline_keyboard[-1][0].text == "✅ Оставить текущую (KWD)"
+            await ui.click("onboard:currency:keep")
+            assert len(await ui.send("Главное меню")) == 1
     finally:
         await ui.close()
     old_ui = BotUi(path, rates, user_id=2)
     try:
         with patch.object(Bot, "__call__", old_ui.call):
-            assert [item.text for item in await old_ui.send("/start")] == [WELCOME]
+            assert [item.text for item in await old_ui.send("/start")] == [
+                WELCOME, "Выберите основную валюту бюджета:"]
+            await old_ui.click("onboard:currency:USD")
     finally:
         await old_ui.close()
     async with open_database(path) as db:
@@ -258,3 +264,42 @@ async def test_custom_topup_cancel_back_and_repeated_confirmation(tmp_path):
         assert len(records) == 1
         assert records[0].currency == "KWD"
         assert records[0].rate_source == "ручной"
+
+
+@pytest.mark.asyncio
+async def test_restart_and_settings_change_only_preferred_currency(tmp_path):
+    path = tmp_path / "settings.sqlite3"
+    rates = provider()
+    trip_id = await setup_trip(path, rates)
+    async with open_database(path) as db:
+        operations = OperationService(db, ConversionService(rates, "USD"))
+        await operations.add(1, trip_id, "expense", Decimal("4"), "USD",
+                             date(2027, 1, 1), category=ExpenseCategory.FOOD)
+    ui = BotUi(path, rates)
+    try:
+        with patch.object(Bot, "__call__", ui.call):
+            start = await ui.send("/start")
+            assert start[0].text == WELCOME
+            assert start[1].reply_markup.inline_keyboard[-1][0].text == "✅ Оставить текущую (EUR)"
+            await ui.click("onboard:currency:USD")
+            settings = await ui.send("⚙️ Настройки")
+            assert settings[-1].reply_markup.inline_keyboard[-1][0].text == "✅ Оставить текущую (USD)"
+            await ui.click("settings:currency:other")
+            assert "трёхбуквенный" in (await ui.send("XX"))[-1].text
+            await ui.send("KWD")
+            await ui.send("/settings")
+            await ui.click("settings:currency:keep")
+            assert len(await ui.send("Главное меню")) == 1
+            await ui.send("/start")
+            await ui.click("onboard:currency:RUB")
+            stale = await ui.click("onboard:currency:keep")
+            assert any(getattr(item, "show_alert", False) for item in stale)
+    finally:
+        await ui.close()
+    async with open_database(path) as db:
+        trips = TripService(db, BudgetPlanningService(ConversionService(rates, "USD")))
+        operations = OperationService(db, ConversionService(rates, "USD"))
+        assert await trips.preferred_currency(1) == "RUB"
+        assert (await trips.get(1, trip_id)).currency == "USD"
+        record = (await operations.history(1, trip_id))[0]
+        assert (record.amount, record.currency) == (Decimal("4"), "USD")
